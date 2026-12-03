@@ -1,21 +1,22 @@
 #pragma once
-#include <Arduino.h>
+#include <stdint.h>
 
-#if BOARD_HAS_DISPLAY
-#include <M5GFX.h>
-#endif
-
-// Hardware abstraction selected at build time by boards/boards.yaml
-// (BOARD_DRIVER_M5 or BOARD_DRIVER_GPIO). Nothing here blocks on USB serial.
+// CYD hardware abstraction, selected at build time by boards/boards.yaml
+// (BOARD_TOUCH_XPT2046 or BOARD_TOUCH_CST820). The only place that touches the
+// panel, touch controller and backlight pins. Nothing here blocks on USB serial.
 namespace board {
-void begin(uint8_t brightness);  // M5.begin or pinMode; brightness ignored without a display
-void update();                   // poll buttons (M5.update on m5)
-uint8_t buttonCount();
-bool isPressed(uint8_t i);       // false for an out-of-range index
-int batteryPercent();            // -1 when the board has no battery gauge
-bool charging();
-void setStatusLed(bool on);      // no-op when BOARD_LED_PIN < 0
-#if BOARD_HAS_DISPLAY
-M5GFX& display();
-#endif
+
+struct Point {
+  int16_t x, y;  // screen pixels, portrait 240x320, origin top-left
+};
+
+void begin(uint8_t brightness);    // panel init (portrait, black), touch init, backlight PWM
+void setBrightness(uint8_t level);  // 0..255 backlight PWM duty
+// Polls the touch controller. Returns true while touched and writes the
+// calibrated, clamped point. Returns false when not touched (p untouched).
+bool touch(Point& p);
+// The TFT_eSPI instance as an opaque pointer (TFT_eSPI*), used by Frame to
+// create its sprite. Opaque so this header stays free of TFT_eSPI includes.
+void* tft();
+
 }  // namespace board
