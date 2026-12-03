@@ -1,116 +1,81 @@
 # Remaining physical checks
 
-Every checklist item below is pending. The firmware compiles for every env and
-the host tests pass, which says nothing about pairing, display, buttons, WiFi,
-OTA or battery. The only observation so far is recorded under
-[Observed](#observed). Mark an item done only with a date, the board, the
-firmware version and who observed it. Never claim battery life.
+Every item below is pending. The firmware compiles for all three CYD envs and
+the host tests pass, which says nothing about the panel, touch, animation,
+pause, settings or any other behavior on a device. Mark an item done only with
+a date, the board, the firmware version (`git describe`) and who observed it.
 
-Before any flashing: run `.venv/bin/pio device list`, confirm the chip and flash
-size match the env, and close serial monitors. Port names are examples.
+Before any flashing: run `.venv/bin/pio device list`, confirm the device is the
+expected ESP32, and close serial monitors. Port names are examples.
 
 ## Observed
 
-- 2026-11-23, M5Stack Stick-S3 (ESP32-S3-PICO-1, 8 MB flash, 8 MB PSRAM), env
-  `sticks3`, build `v0.1.0-29-gcfbe729`, observed by Claude over USB serial:
-  the default app boots and prints its version, `M5Stack Stick-S3 (2 buttons)`,
-  `BLE advertising: ESP32 Starter`, a battery reading, an Improv state frame
-  and `wifi: no credentials`. It also printed the boot error
-  `STA connect failed! 0x300a: ESP_ERR_WIFI_SSID`. Later firmware no longer
-  attempts a connection without credentials.
-- 2026-11-23, same device, env `sticks3`, build `v0.1.0-40-g65c8496`, observed
-  by Claude over USB serial: the `ESP_ERR_WIFI_SSID` boot error is gone. In 2 of
-  9 USB resets M5GFX autodetect reported board id 155 (M5StampS3Mini) instead of
-  the Stick-S3.
-- 2026-11-23, same device, the following commit (board-detection retry),
-  observed by Claude over USB serial across 12 USB resets: 11 detected the
-  Stick-S3 first time; 1 misdetected, restarted once and then detected it
-  (`Stick-S3 detected after 1 restart(s)`). Whether a cold power-on misdetects
-  is not yet observed.
-- 2026-11-23, same device, env `sticks3-macro`, build `v0.1.0-41-g73e075d`,
-  observed by Claude over USB serial: the macro example boots and prints
-  `Stick-S3 Macro ... on M5Stack Stick-S3, profiles=4`,
-  `BLE advertising: Stick-S3 Macro`, `Active profile 1: CLAUDE` and a battery
-  reading.
+- None yet for the meditation gadget.
 
-Display, pairing, typing, buttons, gestures, the picker, bond reset, Improv
-provisioning, OTA and all other boards remain pending.
+## `cyd` (primary target, ILI9341, XPT2046 touch)
 
-## All boards
+- [ ] Panel colours and orientation: portrait 240x320, colours not swapped,
+  text upright and not mirrored.
+- [ ] Touch calibration: starting values are `x_min` 300, `x_max` 3800,
+  `y_min` 250, `y_max` 3800 in `boards/boards.yaml`. Build with
+  `-DTOUCH_DEBUG=1`, read the raw corners, then update the constants and the
+  `swap_xy` and `invert_*` flags. Check that each menu row and button responds
+  at the place it is drawn.
+- [ ] Frame rate per scene (Tracer, Lanterns, Tide, Bloom, Peak). The loop caps
+  at about 30 fps (33 ms); the achieved rate is not logged yet, so measure it.
+- [ ] Boot log shows `heap free=... max block=...` and no `frame sprite alloc
+  failed` error. Record the numbers.
+- [ ] Each scene in each of its 3 palettes, checked with `DEMO_CYCLE`: motion
+  smooth, no flicker, no clipping at the strip boundary (y 160).
+- [ ] Overlay text contrast on every palette, especially Tide Dusk (white over
+  the purple and teal band). Phase word, count, progress bar and clock must be
+  legible.
+- [ ] Pause, resume and long press: tap pauses, Resume and End work, a tap
+  elsewhere resumes, long press ends and opens the done screen with a sensible
+  minute count, Again restarts, and a session ends at the end of a cycle.
+- [ ] NVS persistence: last exercise, length, pace and theme survive a power
+  cycle. A setup that is backed out of without Start is not saved.
+- [ ] Text centring in the Start, Resume, End, Again and Back to menu buttons,
+  and in the length, pace and theme segments.
+- [ ] Menu icons fit their 36x36 slots and the setup header icon is clear.
+- [ ] Backlight level (`display.brightness`, 200) is comfortable.
 
-- [ ] USB upload with `pio run -e <env> -t upload` keeps bonds and WiFi settings.
-- [ ] Serial log prints the project name, version and button count at boot and
-  never blocks without a host attached.
-- [ ] Bluetooth: pairs as `ble.name`, a configured button types its combo on the
-  host, and input while disconnected is discarded without replay.
-- [ ] Hold-at-boot clears bonds (times in [docs/getting-started.md](docs/getting-started.md)); the host
-  must forget and re-pair afterwards. On the GPIO boards, BOOT pressed within
-  about 1 s after reset starts the hold, and BOOT held during reset still
-  enters download mode. A boot without a hold continues about 1 s later.
-- [ ] WiFi provisioning with Improv Serial from the web installer and from a
-  serial client: success persists across reboot, a wrong password leaves the
-  previous credentials working, and the 15 s timeout reports failure.
-- [ ] Dev WiFi credentials from `secrets.yaml` are used only when none are stored,
-  and never overwrite Improv-provisioned credentials (they stay in RAM).
-- [ ] With no credentials at all, boot no longer logs `ESP_ERR_WIFI_SSID`; with
-  stored credentials, the status shows WiFi connecting while disconnected and
-  the 10 s retry reconnects after a drop.
-- [ ] The STA hostname on the network (DHCP / router list) is `wifi.hostname`.
-- [ ] After Improv provisioning the installer offers no dead "Visit device" link.
-- [ ] Browser install from a packaged release: normal install keeps bonds and
-  WiFi settings; choosing erase removes them; Improv prompt appears when
-  `wifi.enabled` is true.
-- [ ] OTA (development build with `ota_password`): upload over `espota` works,
-  wrong password is rejected, a key held when the transfer starts is released
-  on the host, `OTA UPDATING` shows on the display, and the device resumes
-  normal input after a failed transfer.
-- [ ] Release build confirmed to have OTA off.
+## `cyd-st7789` (CYD2USB / E32R28T-1, compile-checked only)
 
-## `sticks3` (M5Stack Stick-S3)
+- [ ] Inversion: `TFT_INVERSION_ON=1` gives correct colours. If the panel is
+  inverted, change the flag in `platformio.ini`.
+- [ ] Colour order: `TFT_RGB_ORDER=TFT_RGB` shows red and blue correctly.
+- [ ] Touch uses the same XPT2046 pins and calibration as `cyd`; confirm.
+- [ ] Backlight on GPIO 21 responds to brightness.
 
-- [ ] Both buttons map to the configured combos for single, double and long press.
-- [ ] Display: splash, status screen (Bluetooth, WiFi with IP, battery, last
-  action), bond-hold screen and brightness setting render correctly.
-- [ ] Battery percentage and charging indicator are plausible.
-- [ ] Status LED behavior, if the hardware has one, matches `BOARD_LED_PIN`.
-- [ ] Browser install works end to end on this board.
+## `cyd-cap` (Guition JC2432W328, untested)
 
-## `esp32s3` (DevKitC-1)
+- [ ] CST820 pins are unverified: SDA 33, SCL 32, RST 25. Check against the
+  board schematic before any test. The IRQ line (21) is listed but not read by
+  the driver.
+- [ ] Controller at I2C address 0x15 answers, and touch reads return points.
+- [ ] Orientation: the driver uses identity calibration, so check that touch
+  matches the display with no swap or invert.
+- [ ] Backlight on GPIO 27 responds to brightness.
+- [ ] Inversion on the ST7789 panel (`TFT_INVERSION_ON=1`) is correct.
 
-- [ ] BOOT button (GPIO 0) is read as button 0 and does not interfere with boot.
-- [ ] RGB status LED on GPIO 48 blinks on a sent action.
-- [ ] Flash and RAM headroom is acceptable with OTA on.
+## Later
 
-## `esp32c3` (DevKitM-1)
-
-- [ ] Compile-verified only. BOOT button (GPIO 9) and RGB LED (GPIO 8) work.
-- [ ] A build with OTA on boots and completes an OTA update. With the default
-  config the OTA image does not fit the app partition (measured, see
-  [docs/boards.md](docs/boards.md#memory)); drop a module first.
-- [ ] Bluetooth and WiFi coexist stably.
-
-## `esp32` (classic DevKit)
-
-- [ ] Compile-verified only. BOOT button (GPIO 0) and plain LED (GPIO 2) work.
-- [ ] Browser install writes the bootloader at 0x1000 and the board boots.
-- [ ] Bluetooth and WiFi coexist stably on the nearly full app partition (see [docs/boards.md](docs/boards.md#memory)).
-
-## `sticks3-macro` (macro clicker example)
-
-- [ ] Physical acceptance list in
-  [examples/macro-clicker/README.md](examples/macro-clicker/README.md) (pending
-  from that example).
-
-## Site
-
-- [ ] Rendered site checked on desktop and phone widths with a real packaged
-  release, in light and dark mode.
-- [ ] Release workflow run on a real tag: assets attached, Pages deployed.
+- [ ] Website update: `web/` still shows the template copy (the ESP32 starter,
+  BLE and Wi-Fi features and the old install flow). Rewrite it for the
+  meditation gadget once the firmware is validated on `cyd`.
+- [ ] Release and packaging: `scripts/package_firmware.py` and the release
+  workflow still target the template's web installer. Decide whether to keep,
+  rework or remove them.
+- [ ] Code cleanup: `buttons` and `battery` are still required fields in
+  `boards/boards.yaml` and are written into `index.json`. `gestures.double_click_ms`
+  is validated but has no effect (double tap is not assigned). The shell hit
+  tests use `Rect` in `Draw.h`, not a separate `Hit.h`. The session minute and
+  pace tables are duplicated in `scripts/config/sections/session.py` and
+  `src/ui/Options.h`.
 
 ## Known limitations
 
-- Pin assignments for the GPIO boards come from standard layouts and have not
-  been checked against hardware.
-- Release and CI builds have no OTA; OTA exists only for development builds.
-- No OTA rollback.
-- No battery-life measurement exists.
+- No battery, sleep or power measurements exist.
+- Touch calibration is a starting point only.
+- Touch presses with raw pressure below 200 are ignored (`kMinPressure`).

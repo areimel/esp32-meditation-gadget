@@ -1,96 +1,80 @@
 # Boards
 
-Pick the env that matches your hardware, or add a row for a new board. Facts
-are split on purpose: `boards/boards.yaml` says what the hardware has,
-`platformio.ini` says how to build for it. Nothing is stated twice.
+Three Cheap Yellow Display (CYD) variants share one firmware. Each PlatformIO
+env selects a row of `boards/boards.yaml` (`custom_board`, default: the env
+name) and its TFT_eSPI flags in `platformio.ini`. Only `cyd` is the primary
+hardware target. The other two are compile-checked only, and `cyd-cap` is
+untested. Nothing here is a claim that a board works; see [../TODO.md](../TODO.md).
+
+## Board table
+
+| Env | Label | Panel | Touch | Backlight | Hardware status |
+|---|---|---|---|---|---|
+| `cyd` | ESP32-2432S028R / LCDWIKI E32R28T | ILI9341 | XPT2046, resistive | GPIO 21 | Primary target; pending hardware checks |
+| `cyd-st7789` | CYD2USB / E32R28T-1 | ST7789, inverted, RGB order | XPT2046, resistive | GPIO 21 | Compile-checked only |
+| `cyd-cap` | Guition JC2432W328 | ST7789, inverted | CST820, capacitive | GPIO 27 | Compile-checked only; untested; pins unverified |
 
 ## Capability table (`boards/boards.yaml`)
 
-| Env / board id | Label | Chip | Driver | Buttons | Status LED | Display | Battery |
-|---|---|---|---|---|---|---|---|
-| `sticks3` | M5Stack Stick-S3 | ESP32-S3 | `m5` (M5Unified) | 2 | none | yes | yes |
-| `esp32s3` | ESP32-S3 DevKitC-1 | ESP32-S3 | `gpio` | 1 on GPIO 0 (BOOT) | GPIO 48, RGB | no | no |
-| `esp32c3` | ESP32-C3 DevKitM-1 | ESP32-C3 | `gpio` | 1 on GPIO 9 (BOOT) | GPIO 8, RGB | no | no |
-| `esp32` | ESP32 DevKit (classic) | ESP32 | `gpio` | 1 on GPIO 0 (BOOT) | GPIO 2, plain | no | no |
+| Field | Value | Notes |
+|---|---|---|
+| `label` | text | Shown in the boot log |
+| `chip` | `ESP32` | Text only |
+| `buttons` | `0` | Required by the validator (0 to 8) but unused |
+| `display` | `true` | Enables `FEATURE_DISPLAY` with `display.enabled` |
+| `battery` | `false` | Required by the validator but unused |
+| `panel` | `ili9341` or `st7789` | Documents the panel. The driver comes from `platformio.ini` |
+| `backlight_pin` | 0 to 48 | Driven by LEDC PWM, 5 kHz, 8-bit |
+| `touch.type` | `xpt2046` or `cst820` | Selects `TouchXpt2046.cpp` or `TouchCst820.cpp` |
 
-GPIO buttons are read active-low with the internal pull-up. An RGB LED is
-driven with `rgbLedWrite`; a plain LED with `digitalWrite`. Pin assignments
-are copied from the boards' standard layouts and are not yet verified against
-your hardware; check them against your own board before relying on them.
+`xpt2046` takes `sclk`, `mosi`, `miso`, `cs`, `irq` (pins 0 to 48), calibration
+`x_min`, `x_max`, `y_min`, `y_max` (raw values 0 to 4095), and the booleans
+`swap_xy`, `invert_x`, `invert_y`. `cst820` takes `sda`, `scl`, `rst`, `irq`
+(pins 0 to 48). Unknown keys are errors reported with their path.
 
-`sticks3-macro` is a second env on the `sticks3` board that builds the
-[macro clicker example](../examples/macro-clicker/README.md); `native` is the
-host test env and has no board.
+## Pins
+
+| Function | Pins | Notes |
+|---|---|---|
+| Display SPI (HSPI) | SCK 14, MOSI 13, MISO 12, CS 15, DC 2 | RST is -1 (tied to EN). Write 40 MHz, read 20 MHz |
+| XPT2046 touch (VSPI) | CLK 25, MOSI 32, MISO 39, CS 33, IRQ 36 | `cyd` and `cyd-st7789` |
+| CST820 touch (I2C) | SDA 33, SCL 32, RST 25, IRQ 21 | `cyd-cap`, 400 kHz, address 0x15. Not verified on hardware |
+| Backlight | GPIO 21, or GPIO 27 on `cyd-cap` | Brightness 0 to 255 |
+
+The display pins are TFT_eSPI build flags in `platformio.ini`. The touch and
+backlight pins come from `boards/boards.yaml`.
 
 ## Build facts (`platformio.ini`)
 
-| Env | PlatformIO board | Partitions and memory | Extra |
-|---|---|---|---|
-| `sticks3` | `esp32-s3-devkitc-1` | `default_8MB.csv`, `qio_opi`, 8 MB flash | PSRAM, USB CDC on boot, M5Unified, M5GFX |
-| `esp32s3` | `esp32-s3-devkitc-1` | board default | none |
-| `esp32c3` | `esp32-c3-devkitm-1` | board default | none |
-| `esp32` | `esp32dev` | board default | none |
-
-All envs share the pioarduino platform (Arduino-ESP32 3.3.x) and
-NimBLE-Arduino from `[env]`. Pins are exact versions.
+- Platform: pioarduino 55.03.312-1 (Arduino-ESP32 3.3.x), board `esp32dev`,
+  partitions `huge_app.csv`.
+- Libraries: `bodmer/TFT_eSPI@2.5.43` and `XPT2046_Touchscreen` v1.4.
+- Panel drivers: `ILI9341_2_DRIVER` for `cyd`; `ST7789_DRIVER` for the other
+  two. `TFT_INVERSION_ON` is set for `cyd-st7789` and `cyd-cap`.
+  `TFT_RGB_ORDER=TFT_RGB` is set only for `cyd-st7789`.
+- `DISABLE_ALL_LIBRARY_WARNINGS` and `LOAD_GFXFF` are shared.
 
 ## Memory
 
-Compile-only measurements, one set: `pio run -e <env>` on commit `b049935`
-with no `secrets.yaml` (OTA off), the default `config.yaml` (BLE HID on, WiFi
-on, display on where the board has one). These show headroom, not behavior.
+- Frame sprite: 240 x 160 pixels at 16 bits, 76,800 bytes (76.8 KB), created
+  once at boot. The full 240 x 320 frame (150 KB) is never allocated, because
+  the board has no PSRAM.
+- At boot the firmware logs `heap free=... max block=...` before allocating
+  the sprite. Those numbers are pending hardware observation.
+- Flash and RAM sizes from the build output are not recorded here. Read them
+  from `.venv/bin/pio run -e <env>` for the current build.
 
-| Env | Flash (app partition) | RAM |
-|---|---|---|
-| `sticks3` | 41.0% of 3,342,336 bytes | 19.2% |
-| `esp32s3` | 33.7% of 3,342,336 bytes | 17.3% |
-| `esp32c3` | 94.6% of 1,310,720 bytes | 14.7% |
-| `esp32` | 90.9% of 1,310,720 bytes | 18.6% |
+## Adding a board
 
-The C3 and classic ESP32 apps use the default two-app layout and have little
-room. The `Flash:` line undercounts the image: the `esp32c3` `firmware.bin` is
-1,270,320 bytes (96.9% of the partition) with OTA off. One build with a
-temporary `secrets.yaml` (OTA and dev WiFi credentials on) printed
-`Flash: 97.7%`, but its `firmware.bin` was 1,317,440 bytes, larger than the
-1,310,720-byte app partition: with the default config, OTA does not fit on the
-C3 (the packager also rejects an oversized image). `sticks3` with OTA on printed
-42.1%. Before adding code, check the `Flash:` line and the `firmware.bin` size;
-drop modules in `config.yaml` (for example `ble.enabled: false`) if you run
-out, and rebuild with OTA only when you need it. Release and CI builds ship with OTA off. Re-measure after any
-dependency, source or config change; these numbers move.
-
-## What is verified
-
-| Env | Status |
-|---|---|
-| `sticks3` | Compiles. One boot observed over USB serial (see [../TODO.md](../TODO.md#observed)); display, pairing, typing, buttons and everything else pending |
-| `esp32s3`, `esp32c3`, `esp32` | Compiles. No hardware behavior has been observed |
-| `native` | Unit tests pass on the host |
-
-Per-board physical checks are in [../TODO.md](../TODO.md).
-
-## One-button boards
-
-The default `config.yaml` defines two buttons. On a 1-button board the second
-entry is dropped with a build warning, and the first button is the only input.
-On 1-button boards the hold-at-boot to clear Bluetooth bonds is 5 s instead
-of 3 s ([getting-started.md](getting-started.md#4-use-the-default-app)). `display:` is accepted everywhere and ignored on
-boards without a display.
-
-## Add a board
-
-1. Add a row to `boards/boards.yaml`. Required: `label`, `chip` (`ESP32`,
-   `ESP32-S3` or `ESP32-C3`; the packager has image parsers for these only),
-   `driver` (`m5` or `gpio`), `display`, `battery`. A `gpio` row also needs
-   `button_pins` and may have `led: {pin, rgb}`; an `m5` row needs `buttons`.
-2. Add `[env:<id>]` to `platformio.ini` with the PlatformIO `board` and any
-   partition, memory or flash settings. Use `custom_board = <id>` when the env
-   name differs from the board id.
-3. If the chip is new, extend `IMAGE_CLASSES` in `scripts/firmware_images.py`,
-   and `BOOTLOADER_OFFSETS` if its bootloader is not at `0x0`.
-4. Build it: `.venv/bin/pio run -e <id>`. CI and the release workflow pick the
-   env up automatically from `scripts/list_envs.py`.
-5. Use [../TODO.md](../TODO.md) to record the physical checks you still owe.
-
-The `gpio` driver needs only pins. The `m5` driver is written for the
-Stick-S3; other M5Stack boards have not been tried.
+1. Add a row to `boards/boards.yaml` with every field in the table above.
+   Set `buttons: 0` and `battery: false`, because the validator still requires
+   them.
+2. Add an `[env:<name>]` to `platformio.ini` that uses `cyd_common`, the
+   matching panel driver and any inversion or RGB-order flags. Add it to
+   `default_envs`. `scripts/tests/test_platformio_envs.py` checks that the envs
+   and `default_envs` match the board table.
+3. If the touch controller is new, add a driver behind `BOARD_TOUCH_*` in
+   `lib/board` and a touch type in `scripts/config/boards.py`.
+4. Build the env and run `.venv/bin/python -m unittest discover -s scripts/tests -v`.
+5. Add the board's pending checks to [../TODO.md](../TODO.md). Do not claim
+   hardware behavior from a compile.

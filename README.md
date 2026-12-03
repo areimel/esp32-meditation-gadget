@@ -1,128 +1,120 @@
-# ESP32 Starter
+# Meditation Gadget
 
-A PlatformIO and Arduino template for ESP32 firmware. Clone it, edit
-`config.yaml`, and build for your board. Optional modules (Bluetooth LE HID,
-WiFi with Improv provisioning, development OTA, display) are compiled in from
-that one file, and a static site installs the firmware from the browser with
-ESP Web Tools.
+Firmware for a Cheap Yellow Display (CYD, ESP32 with a 2.8" 240x320 touch panel)
+that runs guided breathing exercises. Pick an exercise on the touch menu, then
+follow a calm full-screen animation that paces each breath.
 
-Hardware behavior is almost entirely unverified. One boot of the default app
-has been observed on a Stick-S3 over USB serial (details in [TODO.md](TODO.md));
-everything else, on every board, is pending and listed there.
+Only compile success is claimed so far. Nothing has been observed on hardware
+yet. The pending checks are listed in [TODO.md](TODO.md).
 
-## Quick start
+## Exercises
 
-```sh
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-.venv/bin/pio run -e sticks3        # or esp32s3, esp32c3, esp32
-.venv/bin/pio device list           # identify the board before flashing
-.venv/bin/pio run -e sticks3 -t upload
-```
+Each exercise has its own scene and three colour themes.
 
-On Windows use `.venv\Scripts\pio` and `.venv\Scripts\pip`. The Python
-environment that runs PlatformIO must contain PyYAML (`requirements.txt`).
+| Exercise | Pattern (seconds) | Scene | Themes |
+|---|---|---|---|
+| Box breathing | in 4, hold 4, out 4, hold 4 | Tracer: a dot traces a square, one side per phase | Blueprint, Graphite, Mint |
+| Fourfold breath | 4-4-4-4 | Lanterns: one lantern per step, swelling with the breath | Amber, Jade, Paper |
+| Relaxing breath | in 4, hold 7, out 8 | Tide: the sea rises, stills and ebbs | Lagoon, North Sea, Dusk |
+| Coherent breathing | in 5.5, out 5.5 | Bloom: a flower opens on the inhale and folds on the exhale | Rose, Lilac, Citrus |
+| Triangle breathing | in 4, hold 4, out 4 | Peak: a sun climbs one slope, rests at the summit, then sets | Dawn, Alpine, Desert |
 
-The default app maps each button's single, double and long press to a key combo
-sent over Bluetooth, shows status on the display when the board has one, and
-logs to serial. [docs/getting-started.md](docs/getting-started.md) walks through
-the first build, serial output, pairing and WiFi.
+## Controls
+
+- **Menu:** tap an exercise to open its setup screen. The last one played is
+  marked.
+- **Setup:** choose the length (1, 3, 5 or 10 minutes), the pace (0.75x, 1x,
+  1.25x or 1.5x) and the colour theme, then tap Start. Back returns to the menu.
+- **Session:** tap to pause. A paused session shows Resume and End. Tapping
+  anywhere other than End resumes. End returns to the menu.
+- **Long press** (about 0.6 s) ends the session and shows the done screen.
+- **Done:** Again repeats the exercise with the same choices. Back to menu
+  returns to the menu.
+- The session ends at the end of the breath cycle in which its time runs out.
+
+The last exercise, length, pace and theme of each exercise are remembered in
+NVS (flash). They are saved when a session starts, so changes made in setup and
+then abandoned are not kept.
 
 ## Boards
 
-| Env | Board | Chip | Buttons | Display | Battery |
+| Env | Board | Panel | Touch | Backlight | Status |
 |---|---|---|---|---|---|
-| `sticks3` | M5Stack Stick-S3 | ESP32-S3 | 2 | yes | yes |
-| `esp32s3` | ESP32-S3 DevKitC-1 | ESP32-S3 | 1 (BOOT) | no | no |
-| `esp32c3` | ESP32-C3 DevKitM-1 | ESP32-C3 | 1 (BOOT) | no | no |
-| `esp32` | ESP32 DevKit (classic) | ESP32 | 1 (BOOT) | no | no |
-| `sticks3-macro` | Stick-S3 running the macro clicker example | ESP32-S3 | 2 | yes | yes |
-| `native` | Host unit tests only | - | - | - | - |
+| `cyd` | ESP32-2432S028R / LCDWIKI E32R28T (ESP32-32E, USB-C) | ILI9341 | XPT2046 (resistive) | GPIO 21 | Primary target. Compile-checked; hardware pending |
+| `cyd-st7789` | CYD2USB / E32R28T-1 | ST7789, inverted | XPT2046 (resistive) | GPIO 21 | Compile-checked only |
+| `cyd-cap` | Guition JC2432W328 | ST7789, inverted | CST820 (capacitive, I2C) | GPIO 27 | Compile-checked only. Untested; pins unverified |
 
-Pins, memory, flash facts and add-a-board steps are in
-[docs/boards.md](docs/boards.md). `sticks3-macro` builds
-[examples/macro-clicker](examples/macro-clicker/README.md), the original
-profile and macro device, on top of the same modules.
+Pins, memory and how to add a board are in [docs/boards.md](docs/boards.md).
 
-## Modules
+## Quick start
 
-| Module | Purpose | Gated by |
-|---|---|---|
-| `lib/core` | `LOG_*` macros and the `Every` periodic gate | always |
-| `lib/board` | Buttons, battery, status LED, boot-hold helper | always |
-| `lib/input` | `Gesture`: debounced single, double and long press | always |
-| `lib/store` | `Settings`: NVS-backed `uint8_t` store | always |
-| `lib/ble_hid` | `BleKeyboard`: one-keystroke HID transport | `FEATURE_BLE_HID` |
-| `lib/improv` | Improv Serial packet codec (pure) | always |
-| `lib/net` | WiFi, Improv Serial handler, ArduinoOTA | `FEATURE_WIFI`, `FEATURE_OTA` |
-| `lib/display` | Screen chrome and theme for a 240x135 panel | `FEATURE_DISPLAY` |
+Use Python 3.12 for the virtual environment. PlatformIO rejects Python 3.15.
 
-APIs and boundaries are in [docs/modules.md](docs/modules.md).
+```sh
+python3.12 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/pio run -e cyd                 # build the primary target
+.venv/bin/pio device list                # confirm the port before flashing
+.venv/bin/pio run -e cyd -t upload       # flash over USB
+bash scripts/check.sh                    # host tests (build every env first)
+```
+
+On Windows use `.venv\Scripts\pip`, `.venv\Scripts\pio` and `.venv\Scripts\python`.
+The first build downloads the pinned pioarduino platform and TFT_eSPI.
+Details are in [docs/getting-started.md](docs/getting-started.md).
+
+## Demo cycle
+
+`-DDEMO_CYCLE=1` skips the menu and loops through all 5 scenes and their 3
+themes, 20 seconds each, for on-device visual checks. Add it to `build_flags`
+in a local `platformio_override.ini`, not in the committed `platformio.ini`.
+A touch-debug build (`-DTOUCH_DEBUG=1`) logs raw touch readings to serial, for
+tuning the calibration in `boards/boards.yaml`.
+
+## Configuration
+
+`config.yaml` holds the project name and text, the display brightness, the
+touch gesture timing and the default session length and pace. It is validated
+on every build, and an invalid value fails the build with the path of the key.
+It is compiled into the firmware, so keep secrets out of it. Keys and limits are
+in [docs/configuration.md](docs/configuration.md).
 
 ## Commands
 
 | Task | Command |
 |---|---|
-| Build one board | `.venv/bin/pio run -e esp32c3` |
-| List board envs | `python scripts/list_envs.py` |
+| Build one board | `.venv/bin/pio run -e cyd` |
+| List firmware envs | `python scripts/list_envs.py` |
 | Host C++ tests | `.venv/bin/pio test -e native` |
-| Host and Python tests | `bash scripts/check.sh` (build every board first) |
-| Package firmware | `.venv/bin/python scripts/package_firmware.py --output web/public/firmware` |
-| Site | `cd web && npm ci && npm run check && npm test && npm run build` |
-
-Testing details are in [docs/testing.md](docs/testing.md); flashing, recovery,
-OTA and releases are in [docs/flashing-and-ota.md](docs/flashing-and-ota.md).
-
-## Configuration
-
-`config.yaml` is the source of truth for the project name, Bluetooth name,
-module switches, gesture timing and button actions. It is validated during every
-build, and a bad value fails the build with the path of the key. Never put
-secrets in it: it is embedded in the firmware and in the published
-`index.json`. OTA and development WiFi credentials go in the gitignored
-`secrets.yaml`. Keys, defaults and limits: [docs/configuration.md](docs/configuration.md).
-
-## Release builds
-
-Release and CI builds have no `secrets.yaml`, so they ship with OTA off. Flash
-size is tight on the ESP32-C3 and classic ESP32; measured figures are in
-[docs/boards.md](docs/boards.md#memory).
-
-## Starting a new project
-
-Follow [docs/new-project-checklist.md](docs/new-project-checklist.md): rename
-the project, set the repository URL and Pages base path, decide which modules
-to keep, remove the macro example if unused, then cut the first tag.
+| Host and Python tests | `bash scripts/check.sh` |
 
 ## Repository layout
 
 ```
-config.yaml            project, ble, wifi, ota, display, gestures, buttons
-secrets.example.yaml   template for the gitignored secrets.yaml
-platformio.ini         shared [env] and one thin env per board
-boards/boards.yaml     board capability table
-lib/                   core, board, input, store, ble_hid, improv, net, display
-src/                   default app: main.cpp, StatusView
-examples/              macro-clicker example (own config, schema, env, tests)
-scripts/               config generator, packager, checks, Python tests
-test/                  native Unity tests and stubs
-web/                   Astro site with ESP Web Tools
-docs/                  guides; docs/superpowers holds design history
-.github/               CI, release workflow, shared setup action
+config.yaml          project, display, gestures and session settings
+boards/boards.yaml   board capability table and touch calibration
+platformio.ini       shared [env] and one env per CYD variant
+lib/                 core, breath, input, board, display, store
+src/                 main.cpp (wiring), scenes/ (5 scenes), ui/ (screens, App)
+scripts/             config generator, packaging, checks, Python tests
+test/                native Unity tests and stubs
+docs/                guides; docs/superpowers holds design notes
 ```
 
 ## Docs
 
 | Guide | Contents |
 |---|---|
-| [Getting started](docs/getting-started.md) | First build, serial, pairing, WiFi |
-| [Boards](docs/boards.md) | Capability table, memory, adding a board |
-| [Configuration](docs/configuration.md) | Every `config.yaml` and `secrets.yaml` key |
-| [Modules](docs/modules.md) | Module APIs, gating, boundaries |
-| [Flashing and OTA](docs/flashing-and-ota.md) | Upload, web install, OTA, releases, recovery |
-| [Testing](docs/testing.md) | Host tests, Python tests, site tests, CI |
-| [New project checklist](docs/new-project-checklist.md) | Turning the template into your project |
+| [Getting started](docs/getting-started.md) | Setup, build, flash and first run |
+| [Boards](docs/boards.md) | Board table, pins, memory, adding a board |
+| [Configuration](docs/configuration.md) | `config.yaml` keys, limits and generated defines |
+| [Modules](docs/modules.md) | Module boundaries and APIs |
+| [Flashing](docs/flashing.md) | USB upload, port checks and recovery |
+| [Testing](docs/testing.md) | Host tests, Python tests and CI |
 | [AGENTS.md](AGENTS.md) | Rules for coding agents |
-| [TODO.md](TODO.md) | Remaining physical checks |
+| [TODO.md](TODO.md) | Pending hardware checks |
+
+The design spec is in
+[docs/superpowers/specs/2026-12-03-meditation-gadget-design.md](docs/superpowers/specs/2026-12-03-meditation-gadget-design.md).
 
 License: see [LICENSE](LICENSE).

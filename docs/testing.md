@@ -1,88 +1,72 @@
 # Testing
 
-Run the host checks before every commit that touches logic, then build the
-boards you changed. Passing tests and compiles do not prove Bluetooth pairing,
-button identity, display rendering, typing reliability, WiFi provisioning, OTA
-or battery runtime; those are physical checks tracked in [../TODO.md](../TODO.md).
+Host tests cover the pure logic: the breathing session, the gesture state
+machine, the touch mapping and the periodic gate. Python tests cover the config
+validation, the board table, the env list and the packaging code. The firmware
+build is a compile check only. Nothing in this project is tested on the device
+by automation.
 
 ## Commands
 
-| Check | Command | Needs |
-|---|---|---|
-| Native C++ tests | `.venv/bin/pio test -e native` | tools only |
-| Python tests | `.venv/bin/python -m unittest discover -s scripts/tests -v` | a firmware build of every env first |
-| Both | `bash scripts/check.sh` | a firmware build of every env first |
-| Firmware build | `.venv/bin/pio run -e <env>` | tools only |
-| List envs | `python scripts/list_envs.py` | nothing |
-| Site | `cd web && npm ci && npm run check && npm test && npm run build` | Node 22.12 or newer |
-
-`scripts/check.sh` uses `.venv/bin` tools when a virtualenv exists and falls back
-to tools on `PATH` (as in CI). The packaging tests read each env's build output
-and PlatformIO's esptool, so build every env first:
-
 ```sh
-for e in sticks3 esp32s3 esp32c3 esp32; do .venv/bin/pio run -e "$e"; done
+.venv/bin/pio test -e native                                  # C++ host tests
+.venv/bin/python -m unittest discover -s scripts/tests -v     # Python tests
+bash scripts/check.sh                                         # both
 ```
+
+`check.sh` prefers the tools in `.venv/bin` and falls back to the ones on `PATH`
+(as in CI). Build every env first (`cyd`, `cyd-st7789`, `cyd-cap`): the
+packaging tests use the esptool that PlatformIO provides.
 
 ## Native tests (`test/`)
 
-`[env:native]` builds with the host compiler, `-Itest/stubs` and
-`-DFEATURE_BLE_HID=1`, and ignores `board`, `net`, `display` and `store`. Only
-pure logic and the BLE state machine (against stubs in `test/stubs/`) run there.
-`test_boot_hold` includes the header-only `lib/board/src/BootHold.h` directly
-and supplies a scripted `board::` and the fake clock.
+Built with Unity for the `native` env, with `-std=gnu++17` and `test/stubs/Arduino.h`.
+`lib_ignore = board, display, store` keeps hardware libraries out. The tests
+include headers directly.
 
-| Suite | Covers |
+| Test | Covers |
 |---|---|
-| `test_gesture` | `Gesture`: debounce, double window, one-shot long press, release suppression, `cancel`, `reset` |
-| `test_every` | `Every`: first call, period, millis wraparound, no burst |
-| `test_improv` | Improv codec: round trips, garbage then a frame, bad checksum resync, truncated length, WiFi settings, RPC results (with and without strings) |
-| `test_boot_hold` | `holdAllButtonsAtBoot` against a scripted board: grace window, hold through reset, early release, no buttons |
-| `test_ble` | `BleKeyboard` stroke pacing, explicit release, abort, generation changes, against NimBLE stubs |
-| `test_macro_controller_gestures`, `test_macro_controller_picker`, `test_macro_player` | Macro example logic; added with [examples/macro-clicker](../examples/macro-clicker/README.md) |
-
-Add a suite as `test/test_<name>/test_main.cpp` with Unity. Files that include
-Arduino or hardware headers cannot run here; put the logic in a header with no
-Arduino includes and test that.
+| `test_breath` | Ease endpoints, step and cycle durations with pace, box phases, rounding of the session to whole cycles, levels, seconds left in a step, pause and resume, a finished session freezing, clock wrap and an unstarted session |
+| `test_gesture` | Taps without assignments, hold firing once, a release before the threshold tapping, the double window, a second press that holds, `reset`, `cancel` in each state, per-instance assignments and changing assignments mid-gesture |
+| `test_touch_map` | Identity and scaled mapping, clamping, reversed min and max, invert, swap before ranges and a degenerate range |
+| `test_every` | One event per period, and no break at a `millis()` wrap |
 
 ## Python tests (`scripts/tests/`)
 
 | File | Covers |
 |---|---|
-| `test_config_core.py` | YAML loader (duplicate keys), `fields`, `integer`, `cstr`, secrets loading (errors never quote the file), section loading |
-| `test_sections.py` | Each built-in section: limits, defaults, errors with paths, feature flags, OTA gating |
-| `test_buttons.py` | Button and key-combo parsing, per-board slot counts and the dropped-button warning |
-| `test_packaging.py` | Manifest shape, offsets, NVS-overlap guard, checksums, atomic publish, image validation (fixture in `packaging_support.py`) |
-| `test_packaging_secrets.py` | Refusal to package builds with `secrets.yaml` values or OTA, `allow_secrets`, no secret in any packaged `.bin` or `.json` |
-| `test_macro_schema.py` | The macro example's `profiles` section; added with the example |
+| `test_config_core.py` | YAML loading (duplicate and non-string keys, UTF-8), field checks, integer bounds, C string escaping, write-if-changed, unknown and missing sections, the optional schema hook |
+| `test_sections.py` | Defaults and bounds for `project`, `display`, `gestures` and `session`, the gesture ordering rule, and that removed sections are unknown keys |
+| `test_boards.py` | The real `boards/boards.yaml` rows, the `BOARD_*` macros for `cyd` and `cyd-cap`, unknown keys with paths, invalid values and an unknown board |
+| `test_platformio_envs.py` | `default_envs` matches `list_envs.py`, aliases and `native` are excluded, and every firmware env has a board row |
+| `test_packaging.py` | Bootloader offsets, NVS overlap guard, image checks, atomic output and `index.json` shape. This is the packaging code that CI runs as a dry run |
 
-## Site tests (`web/`)
-
-| Script | Does |
-|---|---|
-| `npm run check` | `astro check`, type and template check |
-| `npm test` | `tsx --test tests/*.test.ts`: index validation, the build guard `check-firmware.ts`, paths and hashes |
-| `npm run build` | Verifies a packaged `public/firmware/` if present, then `astro build` |
+Fixtures for the packaging tests are in `packaging_support.py` and `support.py`.
 
 ## CI
 
-`.github/workflows/ci.yml` runs on pull requests and pushes to `main`:
+`.github/workflows/ci.yml` runs on pull requests and on pushes to `main`:
 
-| Job | Does |
-|---|---|
-| `envs` | `scripts/list_envs.py` lists every `[env:*]` except `native` |
-| `build` | Matrix: `pio run -e <env>` per env, no `secrets.yaml`, so OTA is off |
-| `test` | Builds every env, runs `scripts/check.sh`, then a packaging dry run into a temp directory |
-| `web` | `npm ci`, `check`, `test`, `build` in `web/` |
+- `envs`: lists the firmware envs from `scripts/list_envs.py`.
+- `build`: builds each env in a matrix.
+- `test`: builds every env, runs `bash scripts/check.sh`, then runs the packaging
+  dry run into a temporary directory.
+- `web`: runs `npm ci`, `npm run check`, `npm test` and `npm run build` in `web/`.
+  The site is a stale template copy (see [../TODO.md](../TODO.md)).
 
-Tooling comes from the composite action `.github/actions/setup` (Python 3.12,
-`requirements.txt`, a cache of `~/.platformio`, and optionally Node 22). The
-release workflow reuses it; see [flashing-and-ota.md](flashing-and-ota.md).
+The release workflow repeats the build and checks for a tagged version. It still
+publishes the packaged bundle and the site, and needs review (see TODO).
 
 ## Before you claim something works
 
-- State what ran: the command, the env and the result.
-- A successful compile is the only claim for `esp32c3` and `esp32` until someone
-  runs them on hardware.
-- Report physical checks as pending unless you or the user observed them.
-- Do not quote battery life; none has been measured.
+A green build or test run shows the code compiles and the host logic is
+correct. It does not show that:
+
+- the panel shows correct colours and orientation,
+- touch maps to the drawn buttons,
+- a scene animates at a usable frame rate, or the overlay text is legible,
+- pause, resume and long press behave on the device,
+- saved choices survive a reboot.
+
+Report those as pending until someone observes them, and record the result in
+[../TODO.md](../TODO.md).

@@ -1,15 +1,16 @@
-# ESP32 Starter Template
+# Meditation Gadget
 
 ## Working agreements
 
-- This is a template: keep the default app small and readable, prefer clear
-  modules over extra features, and do not add network services, runtime
-  configuration systems or captive portals without a request. The only runtime
-  configuration is WiFi credentials provisioned over Improv Serial.
-- Targets are the envs in `platformio.ini`: `sticks3`, `esp32s3`, `esp32c3`,
-  `esp32`, `sticks3-macro` and `native`, on the pinned pioarduino platform
-  (Arduino-ESP32 3.3.x), NimBLE, M5Unified and M5GFX. Do not bump pins without
-  a build of every env.
+- This is a desk gadget on a Cheap Yellow Display: keep the code small and
+  readable, prefer clear modules over extra features, and do not add network
+  services, runtime configuration, captive portals or BLE without a request. The
+  only runtime state is the saved session choices in NVS.
+- Targets are the envs in `platformio.ini`: `cyd` (primary, ILI9341),
+  `cyd-st7789` and `cyd-cap` (both untested on hardware), and `native` (host
+  tests only). Pinned: pioarduino platform (Arduino-ESP32 3.3.x), TFT_eSPI 2.5.43
+  and XPT2046_Touchscreen v1.4. Do not bump pins or versions without a build of
+  every env.
 - Preserve user changes. Do not push commits unless requested. Use a TODO list
   and focused local commits with descriptive titles and bodies. Keep parallel
   workstreams on distinct files and coordinate shared interfaces.
@@ -18,121 +19,114 @@
 
 | Fact | Lives in | Never also in |
 |---|---|---|
-| Project name, BLE name, module switches, gestures, buttons | `config.yaml` | firmware, web copy, generated headers (`generated_config.h` is generated, ignored) |
-| Version | git tag or `--version`; fallback `git describe --tags --always`, then `0.0.0-dev` | `config.yaml` |
-| Build facts: board, partitions, flash, memory type | `platformio.ini` | `boards/boards.yaml` |
-| Board capabilities: label, chip, buttons or pins, LED, display, battery, driver | `boards/boards.yaml` | `platformio.ini` |
-| Bootloader offset | one map in `scripts/firmware_images.py` (`ESP32` 0x1000, others 0x0) | elsewhere |
-| OTA password, dev WiFi credentials | gitignored `secrets.yaml` | `config.yaml`, tests, fixtures, manifests, `index.json` |
-| Site project copy | `firmware/index.json` (from `config.yaml`), then `web/src/content/site.ts` | duplicated literals |
+| Project name, tagline, description | `config.yaml` (`project`) | firmware literals beyond the generated `PROJECT_NAME` |
+| Brightness, gesture timing, session defaults | `config.yaml` (`display`, `gestures`, `session`) | scene or screen code |
+| Version | `git describe --tags --always`, fallback `0.0.0-dev` | `config.yaml` |
+| Board capabilities, touch type and calibration | `boards/boards.yaml` | `platformio.ini` |
+| Build facts: partitions, TFT driver, pins, SPI | `platformio.ini` | `boards/boards.yaml` |
+| Bootloader offset | `scripts/firmware_images.py` | elsewhere |
+| Exercise patterns, palettes, icons | `src/scenes/*.cpp` | docs, unless checked against the code |
+| Session length and pace choices | `scripts/config/sections/session.py` (limits), `src/ui/Options.h` (UI labels) | a third copy |
+| Shell colours (porcelain sky) | `lib/display/src/Theme.h` | scenes |
+| Remembered choices | NVS namespace `breathe` via `src/ui/Prefs.cpp` | `config.yaml` |
+
+Known duplication to fix when touched: the minute and pace values are in both
+`session.py` and `src/ui/Options.h`. Keep them equal, and move the check into
+one place if the duplication grows.
 
 ## Global constraints
 
-- **No secrets** in `config.yaml`, tests, fixtures, manifests or `index.json`.
-  `config.yaml` is embedded in published firmware and text in it is public.
-- **OTA scope:** compiled in only when `ota.enabled`, `wifi.enabled` and an
-  `ota_password` in `secrets.yaml` all hold. CI and release builds have no
-  secrets file, so they ship with OTA off.
-- **Gating:** every optional module's `.cpp` is wrapped in `#if FEATURE_<X>`
-  (`FEATURE_BLE_HID`, `FEATURE_WIFI`, `FEATURE_OTA`, `FEATURE_DISPLAY`). Do not
-  rely on `lib_ldf_mode`. `FEATURE_DISPLAY` also needs a board with a display.
-- **Serial:** never block waiting for USB serial. Improv Serial shares the log
-  port and must tolerate non-Improv bytes.
-- **Reflash safety:** the web installer must never write inside the NVS
-  partition. Parts stay separate (bootloader, partitions, boot_app0, firmware);
-  no merged image; `new_install_prompt_erase: true`.
+- **No secrets** in `config.yaml`, tests, fixtures or docs. `config.yaml` is
+  compiled into the firmware and its text is public.
 - **File size:** every source file stays at or under 300 lines (README at or
-  under 250). Anything repeated three or more times becomes a shared helper or
-  component.
-- **HID descriptor:** unchanged. Changing it requires telling users to forget
-  the device and re-pair.
-- **Keep Bluetooth awake.** Do not add automatic sleep without considering
-  missed input and reconnect delay.
+  under 250). Anything repeated three or more times becomes a shared helper.
+- **Gating:** `lib/display` (`Canvas.cpp`, `Frame.cpp`) is wrapped in
+  `#if FEATURE_DISPLAY`, and the touch drivers in `#if BOARD_TOUCH_XPT2046` or
+  `#if BOARD_TOUCH_CST820`. Do not rely on `lib_ldf_mode`.
+- **Serial:** never block waiting for USB serial. `Serial.begin` is the only
+  serial call before the app starts, and logging must never wait on a host.
+- **Memory:** there is no PSRAM. The frame is one 240x160 RGB565 sprite
+  (76.8 KB) drawn in two strips. Do not add a full-frame sprite or a second
+  large buffer without measuring free heap on hardware first.
+- **NVS:** keys must be 15 characters or fewer. Writes go through
+  `Settings::putU8`, which skips unchanged values, so taps cost no flash wear.
+  A normal upload should keep NVS (not yet observed); `erase` clears it. Never change the partition table
+  in a way that moves or overlaps NVS, and keep the NVS-overlap guard in
+  `scripts/firmware_images.py` passing.
+- **Scenes and the overlay band:** the shared player draws the phase word at
+  y 222 and the count at y 246, and the progress bar and clock at y 284 to 296.
+  Scenes must keep the band y 220..300 calm (no bright or busy detail behind
+  text). Check overlay contrast on every palette, especially Tide Dusk.
+- **Touch:** `Gesture` fires on release, so the app keeps the last pressed
+  point. Long press fires while the finger is still down.
 - **Hardware claims:** report hardware behavior as pending unless observed.
-  Compile success is the only claim for `esp32c3` and `esp32`. Make no battery
-  life claims.
+  Compile success is the only claim for `cyd-st7789` and `cyd-cap`, and so far
+  for `cyd` too. Make no battery claims (no battery is used).
 
 ## Module boundaries
 
-- `examples/macro-clicker/include/Macro.h` (`Stroke`, `Macro`, `Profile`) and the
-  other `examples/macro-clicker/` sources belong to the example only; the
-  default app does not include them.
-- `scripts/generate_config.py` plus `scripts/config/core.py` and
-  `scripts/config/sections/*.py` validate YAML and compile combos and labels into
-  `generated_config.h`; firmware never parses key names or text. Each section
-  exports `KEY`, `REQUIRED`, `DEFAULT`, `INCLUDES`, `validate(value, ctx)`,
-  `emit(cfg, ctx)` and optionally `features(cfg, ctx)`. Unknown keys are errors
-  reported with the key path. `scripts/platformio_config.py` runs it before each
-  build and defines the `BOARD_*` and `FEATURE_*` macros.
 - `lib/core`: `Log.h` and `Every.h`. Pure, no hardware.
-- `lib/board`: `Board.h` and `BootHold.h`, with `BoardM5.cpp` or
-  `BoardGpio.cpp` chosen by `BOARD_DRIVER_*`. The only place that touches
-  button pins, the status LED, battery or the M5 display handle.
-- `lib/input/src/Gesture.h`: pure, header-only, host-tested; no Arduino or
+- `lib/breath`: `Breath.h` and `Breath.cpp` hold `Pattern`, `Session`,
+  `BreathState` and `easeInOut`. Pure, no Arduino or hardware includes,
+  host-tested (`test/test_breath`).
+- `lib/input/src/Gesture.h`: pure, header-only, host-tested. No Arduino or
   hardware includes.
-- `lib/store`: `Settings` wraps NVS (Preferences) and skips unchanged writes.
-- `lib/ble_hid`: HID transport only, one keystroke at a time, paced by
-  `keystroke_ms`; no queue, no macro logic. `FEATURE_BLE_HID`.
-- `lib/improv`: pure Improv Serial codec, host-tested.
-- `lib/net`: WiFi, Improv Serial handler and ArduinoOTA. Improv is non-blocking
-  and advanced by `net::updateImprov()`: 15 s connection timeout, credentials
-  persisted only after success, previous credentials restored on failure.
-  `FEATURE_WIFI`, `FEATURE_OTA`.
-- `lib/display` (`Display.h`, `Theme.h`, shared `Draw.h`/`Draw.cpp` helpers) and `src/StatusView.{h,cpp}`: render a
-  plain model; no input logic. `FEATURE_DISPLAY`.
-- `src/main.cpp`: wiring only: board -> gestures -> keyboard -> status view.
-- `scripts/package_firmware.py` and `scripts/firmware_images.py`: read build
-  outputs, validate images and the NVS-overlap guard, write ESP Web Tools
-  manifests and `index.json`.
-- `web/` is the independent Astro site. It reads everything from the packaged
-  `index.json` and `src/content/site.ts`; it does not duplicate `config.yaml`.
-
-## examples/macro-clicker
-
-Built by env `sticks3-macro`; it has its own `config.yaml`, `config_schema.py`
-(`profiles` section), sources and native tests (`test_macro_*`,
-`scripts/tests/test_macro_schema.py`). Profiles stay compile-time; the only
-runtime state is the remembered active profile index. When changing it,
-preserve: one-shot long presses, release suppression after a long press,
-explicit HID key release, discarding input during disconnection, aborting
-playback on any new press, the A+B chord (which cancels pending gestures so
-releases fire nothing), and never replaying or resuming a macro after a
-disconnect or abort. The picker must keep working while disconnected; macros
-play only when the link is ready. Never put secrets in macro text: it is typed
-in clear and embedded in the manifest.
+- `lib/board`: `Board.h` (`begin`, `setBrightness`, `touch`, `tft`),
+  `BoardCyd.cpp` (TFT_eSPI init and LEDC backlight), `TouchXpt2046.cpp` and
+  `TouchCst820.cpp` (one is compiled, behind `TouchInternal.h`), and
+  `TouchMap.h` (pure raw-to-pixel mapping, host-tested). The only place that
+  touches the panel, touch controller or backlight pin.
+- `lib/display`: `Canvas.{h,cpp}` (strip-rendering canvas, RGB565, fonts),
+  `Frame.{h,cpp}` (the 240x160 sprite, two strips per frame), `Draw.{h,cpp}`
+  (shared shell widgets and `Rect`), `Theme.h` (shell tokens). Renders a plain
+  model. No input logic. Only `Canvas.cpp`, `Frame.cpp` and `BoardCyd.cpp`
+  include TFT_eSPI; headers expose no TFT types.
+- `lib/store`: `Settings` wraps NVS (`Preferences` and `nvs_*`) for `uint8_t`
+  values.
+- `src/scenes`: `Scene.h` (the `Scene` and `Palette` contract, 3 palettes per
+  scene), one file per scene (`TracerScene.cpp`, `LanternScene.cpp`,
+  `TideScene.cpp`, `BloomScene.cpp`, `PeakScene.cpp`) and `Scenes.cpp` (menu
+  order). Scenes draw only: no input, no NVS, no state of their own beyond
+  animation phase.
+- `src/ui`: `Screen.h` (base class), `MenuScreen`, `SetupScreen`,
+  `PlayerScreen` (scene, overlay and pause), `DoneScreen`, `App` (routing and
+  the `DEMO_CYCLE` loop), `Prefs` (NVS-backed choices) and `Options.h`
+  (length and pace tables).
+- `src/main.cpp`: wiring only: board touch, then `Gesture`, then `App`, then
+  `Frame`.
 
 ## Build and validation
 
-Create a Python virtual environment and install `requirements.txt` into it.
-Use `.venv/bin/pio run -e <env>` for a firmware build and
-`.venv/bin/pio device list` to identify serial devices. On Windows the same
-tools are `.venv\Scripts\pio` and `.venv\Scripts\python`. The PlatformIO Python
-environment must contain PyYAML for the pre-build generator.
+Create a Python virtual environment with Python 3.12 and install
+`requirements.txt` into it. PlatformIO rejects Python 3.15. The PlatformIO
+Python environment must contain PyYAML for the pre-build generator.
 
+- Firmware build: `.venv/bin/pio run -e <env>`. List envs with
+  `python scripts/list_envs.py`. On Windows the same tools are
+  `.venv\Scripts\pio` and `.venv\Scripts\python`.
 - Logic changes: `.venv/bin/pio test -e native` and
   `.venv/bin/python -m unittest discover -s scripts/tests -v`, or both with
   `bash scripts/check.sh`. Build every env first; the packaging tests use
   PlatformIO's esptool.
-- Build every env you could have affected (`python scripts/list_envs.py` lists
-  them) and verify a build after integration.
-- Web changes: `npm ci`, `npm run check`, `npm test` and `npm run build` in `web/`.
-- Windows has no native compiler by default: use WSL or
-  `docker run --rm -v "${PWD}:/src" -w /src gcc:14 sh -c "..."`.
+- Build every env you could have affected (all three CYD envs for shared
+  code) and verify a build after integration.
 - Keep the README, `docs/`, `config.yaml` comments and the validation limits in
   `scripts/config/sections/*.py` aligned. Do not copy a limit into docs without
   checking the code.
-- Do not claim a successful compile proves Bluetooth pairing, button identity,
-  display rendering, typing reliability, WiFi provisioning, OTA or battery
-  runtime.
+- Do not claim a successful compile proves the display renders, touch maps,
+  scenes animate smoothly, pause or long press work, settings persist, or the
+  battery, Wi-Fi or Bluetooth behave. None of these is tested by the build.
+- Web changes: `web/` is a stale template site and is out of scope for the
+  firmware. Its checks still run in CI.
 
 ## Flashing safety
 
-Before flashing, reidentify the intended USB device and verify its chip and
-flash identity. Flash only within the user's authorization. Port names are
-examples, not stable device identifiers. Close serial monitors before uploading.
-Never run erase, upload or `espota` against a device the user has not named.
-Report physical checks as pending unless observed or confirmed by the user, and
-record them in `TODO.md`.
+Before flashing, run `.venv/bin/pio device list`, reidentify the intended USB
+device and confirm it is the classic ESP32 that the env expects. Port names are
+examples, not stable identifiers. Close serial monitors before uploading.
+Flash only within the user's authorization. Never run `erase` or `upload`
+against a device the user has not named. Report physical checks as pending
+unless observed or confirmed by the user, and record them in `TODO.md`.
 
 ## CodeGraph
 
@@ -142,4 +136,3 @@ In repositories indexed by CodeGraph (a `.codegraph/` directory exists at the re
 - **Shell** (always works): `codegraph explore "<symbol names or question>"` prints the same output.
 
 If there is no `.codegraph/` directory, skip CodeGraph entirely — indexing is the user's decision.
-<!-- CODEGRAPH_END -->
