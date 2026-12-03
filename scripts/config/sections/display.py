@@ -3,6 +3,7 @@ from config.core import boolean, fields, integer
 
 KEY, REQUIRED = "display", False
 DEFAULT = {"enabled": True, "brightness": 200}
+INCLUDES = ("<stdint.h>",)
 
 
 def validate(value, ctx):

@@ -3,6 +3,7 @@ from config.core import ConfigError, fields, integer
 
 KEY, REQUIRED = "gestures", False
 DEFAULT = {"debounce_ms": 20, "double_click_ms": 250, "long_press_ms": 600}
+INCLUDES = ("<stdint.h>",)
 
 
 def validate(value, ctx):

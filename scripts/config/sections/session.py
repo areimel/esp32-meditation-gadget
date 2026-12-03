@@ -3,6 +3,7 @@ from config.core import ConfigError, fields
 
 KEY, REQUIRED = "session", False
 DEFAULT = {"default_minutes": 3, "default_pace": 1.0}
+INCLUDES = ("<stdint.h>",)
 MINUTES = (1, 3, 5, 10)
 PACES = (0.75, 1.0, 1.25, 1.5)
 
