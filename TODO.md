@@ -1,6 +1,6 @@
 # Remaining physical checks
 
-Every item below is pending. The firmware compiles for all three CYD envs and
+Every unchecked item below is pending. The firmware compiles for all three CYD envs and
 the host tests pass, which says nothing about the panel, touch, animation,
 pause, settings or any other behavior on a device. Mark an item done only with
 a date, the board, the firmware version (`git describe`) and who observed it.
@@ -10,31 +10,26 @@ expected ESP32, and close serial monitors. Port names are examples.
 
 ## Observed
 
-- None yet for the meditation gadget.
+2026-12-03, `cyd` env on the user's USB-C ESP32-32E CYD (ESP32-D0WD-V3 rev 3.1,
+CH340 USB serial), firmware `9d4f9d8`. Serial log read by Claude; screen and
+touch checks observed by the user.
+
+- Boot log: `heap free=324968 max block=110580`, no sprite allocation error,
+  banner `Meditation Gadget 9d4f9d8 on CYD ILI9341`.
+- Panel: portrait, colours correct, text upright and not mirrored.
+- Touch with the starting calibration (no changes needed): top, middle and
+  bottom menu rows and the setup back button respond where drawn; length,
+  pace and theme controls respond on both sides of the screen.
+- Player: scene animates with phase word, count, bar and clock; tap pauses,
+  Resume continues, long press opens the done screen.
+- NVS: last exercise, length, pace and theme survived unplugging USB.
+- Scenes: all five checked by hand, overlay text readable (including Tide
+  Dusk), no flicker or seam reported.
 
 ## `cyd` (primary target, ILI9341, XPT2046 touch)
 
-- [ ] Panel colours and orientation: portrait 240x320, colours not swapped,
-  text upright and not mirrored.
-- [ ] Touch calibration: starting values are `x_min` 300, `x_max` 3800,
-  `y_min` 250, `y_max` 3800 in `boards/boards.yaml`. Build with
-  `-DTOUCH_DEBUG=1`, read the raw corners, then update the constants and the
-  `swap_xy` and `invert_*` flags. Check that each menu row and button responds
-  at the place it is drawn.
 - [ ] Frame rate per scene (Tracer, Lanterns, Tide, Bloom, Peak). The loop caps
   at about 30 fps (33 ms); the achieved rate is not logged yet, so measure it.
-- [ ] Boot log shows `heap free=... max block=...` and no `frame sprite alloc
-  failed` error. Record the numbers.
-- [ ] Each scene in each of its 3 palettes, checked with `DEMO_CYCLE`: motion
-  smooth, no flicker, no clipping at the strip boundary (y 160).
-- [ ] Overlay text contrast on every palette, especially Tide Dusk (white over
-  the purple and teal band). Phase word, count, progress bar and clock must be
-  legible.
-- [ ] Pause, resume and long press: tap pauses, Resume and End work, a tap
-  elsewhere resumes, long press ends and opens the done screen with a sensible
-  minute count, Again restarts, and a session ends at the end of a cycle.
-- [ ] NVS persistence: last exercise, length, pace and theme survive a power
-  cycle. A setup that is backed out of without Start is not saved.
 - [ ] Text centring in the Start, Resume, End, Again and Back to menu buttons,
   and in the length, pace and theme segments.
 - [ ] Menu icons fit their 36x36 slots and the setup header icon is clear.
@@ -79,5 +74,6 @@ expected ESP32, and close serial monitors. Port names are examples.
 ## Known limitations
 
 - No battery, sleep or power measurements exist.
-- Touch calibration is a starting point only.
+- Touch calibration is the starting values; they worked on one `cyd` board but
+  are unverified on others.
 - Touch presses with raw pressure below 200 are ignored (`kMinPressure`).

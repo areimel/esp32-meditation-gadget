@@ -60,8 +60,9 @@ one place if the duplication grows.
 - **Touch:** `Gesture` fires on release, so the app keeps the last pressed
   point. Long press fires while the finger is still down.
 - **Hardware claims:** report hardware behavior as pending unless observed.
-  Compile success is the only claim for `cyd-st7789` and `cyd-cap`, and so far
-  for `cyd` too. Make no battery claims (no battery is used).
+  Compile success is the only claim for `cyd-st7789` and `cyd-cap`. For `cyd`,
+  claim only what `TODO.md` lists under Observed. Make no battery claims (no
+  battery is used).
 
 ## Module boundaries
 
