@@ -1,9 +1,35 @@
 # Board capability table. A PlatformIO env selects a row with `custom_board = <id>`
-# (default: the env name). Build facts (partitions, flash, memory) live in
+# (default: the env name). Build facts (partitions, flash, TFT driver flags) live in
 # platformio.ini; this file only describes what the hardware has.
-# The gpio boards' only button is BOOT, a strapping pin: held during reset it enters ROM
-# download mode, so boot holds start right after reset (see lib/board/src/BootHold.h).
-sticks3: {label: "M5Stack Stick-S3", chip: ESP32-S3, driver: m5, buttons: 2, display: true, battery: true}
-esp32s3: {label: "ESP32-S3 DevKitC-1", chip: ESP32-S3, driver: gpio, button_pins: [0], led: {pin: 48, rgb: true}, display: false, battery: false}
-esp32c3: {label: "ESP32-C3 DevKitM-1", chip: ESP32-C3, driver: gpio, button_pins: [9], led: {pin: 8, rgb: true}, display: false, battery: false}
-esp32:   {label: "ESP32 DevKit (classic)", chip: ESP32, driver: gpio, button_pins: [0], led: {pin: 2, rgb: false}, display: false, battery: false}
+# Fields: label, chip, buttons (count), display, battery, panel (ili9341|st7789),
+# backlight_pin, touch (xpt2046 | cst820, see scripts/config/boards.py).
+#
+# Touch calibration numbers are a starting point only; hardware calibration is pending.
+cyd:
+  label: "CYD ILI9341 (ESP32-2432S028R / E32R28T)"
+  chip: ESP32
+  buttons: 0
+  display: true
+  battery: false
+  panel: ili9341
+  backlight_pin: 21
+  touch: {type: xpt2046, sclk: 25, mosi: 32, miso: 39, cs: 33, irq: 36, x_min: 300, x_max: 3800, y_min: 250, y_max: 3800, swap_xy: false, invert_x: false, invert_y: false}
+cyd-st7789:
+  label: "CYD ST7789 (ESP32-2432S028R variant)"
+  chip: ESP32
+  buttons: 0
+  display: true
+  battery: false
+  panel: st7789
+  backlight_pin: 21
+  touch: {type: xpt2046, sclk: 25, mosi: 32, miso: 39, cs: 33, irq: 36, x_min: 300, x_max: 3800, y_min: 250, y_max: 3800, swap_xy: false, invert_x: false, invert_y: false}
+# Pins below are unverified (untested board).
+cyd-cap:
+  label: "Guition JC2432W328 (capacitive, untested)"
+  chip: ESP32
+  buttons: 0
+  display: true
+  battery: false
+  panel: st7789
+  backlight_pin: 27
+  touch: {type: cst820, sda: 33, scl: 32, rst: 25, irq: 21}

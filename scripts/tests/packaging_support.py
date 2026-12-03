@@ -8,16 +8,27 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from support import ROOT, BOARDS, default_config  # noqa: E402 (also sets sys.path)
+from support import default_config  # noqa: E402 (also sets sys.path)
 import yaml
-from config.core import Context, load_secrets
+from config.core import Context
 from generate_config import render
 from package_firmware import package
 
 CHIP_IDS = {"ESP32": 0, "ESP32-S3": 9, "ESP32-C3": 5}
 DEFAULT_PARTS = [("nvs", 1, 2, 0x9000, 0x5000), ("otadata", 1, 0, 0xE000, 0x2000),
                  ("app0", 0, 0x10, 0x10000, 0x140000), ("spiffs", 1, 0x82, 0x150000, 0x20000)]
-SECRET = "hunter2-ota-secret"
+_TOUCH = {"type": "cst820", "sda": 33, "scl": 32, "rst": 25, "irq": 21}
+
+
+def _row(chip, label):
+    return {"label": label, "chip": chip, "buttons": 0, "display": True, "battery": False,
+            "panel": "st7789", "backlight_pin": 27, "touch": dict(_TOUCH)}
+
+
+# Synthetic boards, independent of boards/boards.yaml. The S3 row keeps the 0x0
+# bootloader-offset coverage alongside classic ESP32 (0x1000) and C3 (0x0).
+BOARDS = {"esp32": _row("ESP32", "Test ESP32"), "s3": _row("ESP32-S3", "Test S3"),
+          "c3": _row("ESP32-C3", "Test C3")}
 
 
 def synthetic_image(chip_id, payload=b"test payload"):
@@ -52,10 +63,10 @@ class PackagingCase(unittest.TestCase):
             real / "packages/tool-esptoolpy", target_is_directory=True)
         (self.core / "penv").symlink_to(real / "penv", target_is_directory=True)
         (self.root / "boards").mkdir(parents=True)
-        (self.root / "boards/boards.yaml").write_bytes((ROOT / "boards/boards.yaml").read_bytes())
+        (self.root / "boards/boards.yaml").write_text(yaml.safe_dump(BOARDS))
         self.write_config(default_config())
-        self.options = {"sticks3": {}, "esp32": {}, "esp32c3": {}, "sticks3-macro": {"custom_board": "sticks3"}}
-        for env in ("sticks3", "esp32", "esp32c3"):
+        self.options = {"s3": {}, "esp32": {}, "c3": {}, "s3-alias": {"custom_board": "s3"}}
+        for env in ("s3", "esp32", "c3"):
             self.make_build(env)
 
     def write_config(self, config):
@@ -66,17 +77,14 @@ class PackagingCase(unittest.TestCase):
         board = BOARDS[env]
         build = self.root / ".pio/build" / env
         (build / "generated").mkdir(parents=True, exist_ok=True)
-        secrets = load_secrets(self.root / "secrets.yaml")
-        header, _ = render(self.config, Context(env, board, secrets))
+        header, _ = render(self.config, Context(env, board))
         (build / "generated/generated_config.h").write_text(header)
-        # Like a real build, the app image carries whatever secrets the header compiled in.
-        payload = b"test payload" + b"".join(v.encode() for v in secrets.values())
         (build / "bootloader.bin").write_bytes(synthetic_image(CHIP_IDS[board["chip"]]))
-        (build / "firmware.bin").write_bytes(synthetic_image(CHIP_IDS[board["chip"]], payload))
+        (build / "firmware.bin").write_bytes(synthetic_image(CHIP_IDS[board["chip"]]))
         (build / "partitions.bin").write_bytes(partition_table(parts))
 
     def package(self, **kwargs):
-        kwargs.setdefault("envs", ["sticks3", "esp32", "esp32c3"])
+        kwargs.setdefault("envs", ["s3", "esp32", "c3"])
         return package(self.root, self.output, "v1.0.0", "a" * 40, platformio_dir=self.core,
                        env_options=self.options, **kwargs)
 

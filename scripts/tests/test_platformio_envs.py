@@ -17,14 +17,16 @@ class DefaultEnvsTests(unittest.TestCase):
 
     def test_default_envs_exclude_aliases_and_native(self):
         options = {
-            "sticks3": {},
-            "esp32": {},
-            "esp32c3": {},
-            "sticks3-macro": {"custom_board": "sticks3"},
+            "cyd": {},
+            "cyd-st7789": {},
+            "cyd-alias": {"custom_board": "cyd"},
             "native": {},
-            "esp32s3": {"custom_board": "esp32s3"},
+            "other": {},
         }
-        self.assertEqual(default_envs(options, BOARDS), ["sticks3", "esp32", "esp32c3", "esp32s3"])
+        self.assertEqual(default_envs(options, BOARDS), ["cyd", "cyd-st7789"])
+
+    def test_every_firmware_env_has_a_board_row(self):
+        self.assertEqual(sorted(list_envs(ROOT / "platformio.ini")), sorted(BOARDS))
 
 
 if __name__ == "__main__":
