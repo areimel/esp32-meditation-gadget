@@ -108,4 +108,4 @@ void drawIcon(gfx::Canvas& c, int16_t cx, int16_t cy, const Palette& p) {
 }  // namespace
 
 extern const Scene TIDE;
-const Scene TIDE = {"Tide", "4-7-8 relaxing", &PATTERN, PALETTES, draw, drawIcon};
+const Scene TIDE = {"Tide", "Relaxing breath", &PATTERN, PALETTES, draw, drawIcon};

@@ -25,22 +25,34 @@ constexpr int16_t CX = 120, CY = 120;
 constexpr float DEG = 0.017453293f;
 constexpr int PETALS = 8;
 
-// One petal: a diamond of two triangles with a round tip. Base sits just off
-// the centre; ang is in radians, 0 = right, -pi/2 = up (y grows downward).
+// One petal: a pointed lens (half-width w * sin(pi t)) filled as a triangle
+// fan from the base around the outline. ang in radians, -pi/2 = up (y down).
+constexpr int SIDE = 4;  // outline samples per side, tip excluded
+
 void petal(gfx::Canvas& c, float ang, float len, float w, gfx::Color col) {
   const float dx = cosf(ang), dy = sinf(ang);
-  const float r0 = 6.0f, tipR = w * 0.55f;
-  const float bx = CX + dx * r0, by = CY + dy * r0;
-  const float mx = CX + dx * len * 0.55f, my = CY + dy * len * 0.55f;
-  const float tx = CX + dx * (len - tipR), ty = CY + dy * (len - tipR);
-  const float px = -dy * w, py = dx * w;  // perpendicular
-  c.fillTriangle(int16_t(bx), int16_t(by), int16_t(mx + px), int16_t(my + py), int16_t(tx),
-                 int16_t(ty), col);
-  c.fillTriangle(int16_t(bx), int16_t(by), int16_t(mx - px), int16_t(my - py), int16_t(tx),
-                 int16_t(ty), col);
-  c.fillTriangle(int16_t(mx + px), int16_t(my + py), int16_t(mx - px), int16_t(my - py),
-                 int16_t(tx), int16_t(ty), col);
-  c.fillCircle(int16_t(tx), int16_t(ty), int16_t(tipR + 0.5f), col);
+  const float px = -dy, py = dx;  // perpendicular
+  float ox[2 * SIDE + 2], oy[2 * SIDE + 2];
+  int n = 0;
+  for (int side = 0; side < 2; side++) {
+    const float sgn = side ? -1.0f : 1.0f;
+    for (int k = 1; k <= SIDE; k++) {
+      const int kk = side ? SIDE + 1 - k : k;  // left side runs tip to base
+      const float t = float(kk) / float(SIDE + 1);
+      const float hw = sgn * w * sinf(3.1415927f * t);
+      ox[n] = CX + dx * len * t + px * hw;
+      oy[n] = CY + dy * len * t + py * hw;
+      n++;
+    }
+    if (side == 0) {  // tip sits between the two sides
+      ox[n] = CX + dx * len;
+      oy[n] = CY + dy * len;
+      n++;
+    }
+  }
+  for (int i = 0; i + 1 < n; i++)
+    c.fillTriangle(CX, CY, int16_t(ox[i] + 0.5f), int16_t(oy[i] + 0.5f),
+                   int16_t(ox[i + 1] + 0.5f), int16_t(oy[i + 1] + 0.5f), col);
 }
 
 void draw(gfx::Canvas& c, const breath::BreathState& s, const Palette& p, uint32_t nowMs) {
@@ -53,25 +65,29 @@ void draw(gfx::Canvas& c, const breath::BreathState& s, const Palette& p, uint32
   c.fillCircle(CX, CY, 78, p.bg2);
 
   const float open = s.level;
-  // Gentle sway instead of a full turn: continuous, so petals never jump, and
-  // scaled by openness so the closed bud stays upright.
-  const float rot = 6.0f * sinf(float(nowMs % 20000u) * (6.2831853f / 20000.0f)) * open;
-  const float len = 40.0f + 38.0f * open;
-  const float wid = len * (0.20f + 0.10f * open);
+  // Gentle sway: continuous, scaled by openness so the closed bud stays upright.
+  const float rot = 5.0f * sinf(float(nowMs % 20000u) * (6.2831853f / 20000.0f)) * open;
+  // Closed: petals overlap in a ~60 px bud. Open: 8 petals spaced 45 degrees.
+  const float step = 5.0f + 40.0f * open;
+  const float len = 60.0f + 25.0f * open;
+  const float wid = 11.0f + 4.0f * open;
 
   for (int pass = 0; pass < 2; pass++) {  // back petals first, then front
-    for (int i = pass; i < PETALS; i += 2) {
-      float off = i * 45.0f;
-      if (off > 180.0f) off -= 360.0f;
-      const float ang = (-90.0f + off * open + rot) * DEG;
+    for (int i = 0; i < PETALS - pass; i++) {  // 7 front petals keep it symmetric
+      const float k = float(i) - (pass ? 3.0f : 3.5f);
+      const float ang = (-90.0f + k * step + rot) * DEG;
       if (pass == 0)
         petal(c, ang, len, wid, p.secondary);
       else
         petal(c, ang, len * 0.86f, wid * 0.9f, p.primary);
     }
   }
-  c.fillCircle(CX, CY, 16, p.accent);
-  c.fillCircle(CX, CY, 8, gfx::mix(p.accent, 0xFFFF, 150));
+  // Centre appears as the flower opens; hidden behind the bud when closed.
+  const int16_t r = int16_t(16.0f * open * open + 0.5f);
+  if (r > 1) {
+    c.fillCircle(CX, CY, r, p.accent);
+    c.fillCircle(CX, CY, r / 2, gfx::mix(p.accent, 0xFFFF, 150));
+  }
 }
 
 void drawIcon(gfx::Canvas& c, int16_t cx, int16_t cy, const Palette& p) {
