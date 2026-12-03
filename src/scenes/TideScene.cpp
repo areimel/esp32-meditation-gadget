@@ -31,7 +31,6 @@ constexpr int16_t BAND_H = 20;
 constexpr float CALM_AMP = 1.5f;
 constexpr float MOVE_AMP = 6.0f;
 
-float lerpf(float a, float b, float t) { return a + (b - a) * t; }
 
 // Wave phase is integrated so pausing slows the drift instead of jumping it.
 float advancePhase(const breath::BreathState& s, uint32_t nowMs) {
@@ -53,8 +52,8 @@ float amplitude(const breath::BreathState& s) {
 }
 
 void draw(gfx::Canvas& c, const breath::BreathState& s, const Palette& p, uint32_t nowMs) {
-  const float level = s.level < 0 ? 0 : (s.level > 1 ? 1 : s.level);
-  const float base = lerpf(LOW_Y, HIGH_Y, level);
+  const float level = gfx::clamp01(s.level);
+  const float base = gfx::lerp(LOW_Y, HIGH_Y, level);
   const float amp = amplitude(s);
   const float ph = advancePhase(s, nowMs);
 
@@ -63,7 +62,7 @@ void draw(gfx::Canvas& c, const breath::BreathState& s, const Palette& p, uint32
 
   gfx::Color band[BANDS];
   for (int k = 0; k < BANDS; ++k) band[k] = gfx::mix(p.primary, p.bg2, uint8_t(k * 255 / (BANDS - 1)));
-  const gfx::Color crest = gfx::mix(p.primary, 0xFFFF, 150);
+  const gfx::Color crest = gfx::lighten(p.primary, 150);
 
   const int16_t top = c.stripTop();
   const int16_t bottom = c.stripBottom();
@@ -90,7 +89,7 @@ void draw(gfx::Canvas& c, const breath::BreathState& s, const Palette& p, uint32
 
 void drawIcon(gfx::Canvas& c, int16_t cx, int16_t cy, const Palette& p) {
   c.fillCircle(cx, cy, 17, p.accent);
-  const gfx::Color light = gfx::mix(p.accent, 0xFFFF, 220);
+  const gfx::Color light = gfx::lighten(p.accent, 220);
   for (int row = -1; row <= 1; ++row) {
     float y0 = cy + row * 7.0f;
     float half = row == 0 ? 11.0f : 8.0f;  // shorter strokes stay inside the circle

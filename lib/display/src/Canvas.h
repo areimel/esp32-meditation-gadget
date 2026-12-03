@@ -21,6 +21,12 @@ constexpr Color hex(uint32_t v) { return rgb((v >> 16) & 0xFF, (v >> 8) & 0xFF, 
 Color mix(Color a, Color b, uint8_t t);
 // Scale brightness, 255 = unchanged, 0 = black.
 Color dim(Color c, uint8_t level);
+// Blend toward white by t (0 = unchanged, 255 = white).
+inline Color lighten(Color c, uint8_t t) { return mix(c, 0xFFFF, t); }
+
+// Small float helpers shared by the scenes.
+constexpr float clamp01(float v) { return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v); }
+constexpr float lerp(float a, float b, float t) { return a + (b - a) * t; }
 
 enum class Font : uint8_t {
   Small,   // FreeSans9pt

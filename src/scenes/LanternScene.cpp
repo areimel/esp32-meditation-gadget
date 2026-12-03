@@ -50,7 +50,7 @@ float glowFor(int i, const breath::BreathState& s, uint32_t nowMs) {
   }
 }
 
-uint8_t u8(float v) { return uint8_t(v < 0 ? 0 : v > 1 ? 255 : v * 255.0f); }
+uint8_t u8(float v) { return uint8_t(gfx::clamp01(v) * 255.0f); }
 
 void drawHalo(gfx::Canvas& c, int16_t x, float g, gfx::Color bgHere, gfx::Color glow) {
   int16_t maxR = HALO_MIN + int16_t(HALO_GAIN * g);
@@ -99,8 +99,8 @@ void draw(gfx::Canvas& c, const breath::BreathState& s, const Palette& p, uint32
 }
 
 void drawIcon(gfx::Canvas& c, int16_t cx, int16_t cy, const Palette& p) {
-  c.drawCircle(cx, cy, 16, gfx::mix(p.primary, gfx::hex(0xFFFFFF), 120));
-  c.drawCircle(cx, cy, 17, gfx::mix(p.primary, gfx::hex(0xFFFFFF), 170));
+  c.drawCircle(cx, cy, 16, gfx::lighten(p.primary, 120));
+  c.drawCircle(cx, cy, 17, gfx::lighten(p.primary, 170));
   gfx::Color dark = gfx::mix(p.accent, gfx::hex(0x000000), 110);
   c.fillRoundRect(cx - 5, cy - 13, 10, 3, 1, dark);
   c.fillEllipse(cx, cy, 8, 10, p.primary);

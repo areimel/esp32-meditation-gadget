@@ -44,7 +44,7 @@ void draw(gfx::Canvas& c, const breath::BreathState& s, const Palette& p, uint32
   const gfx::Color dimCol = p.secondary;
   int cur = s.step < 4 ? s.step : 3;
   bool eased = s.phase == breath::Phase::In || s.phase == breath::Phase::Out;
-  float t = s.progress < 0 ? 0 : (s.progress > 1 ? 1 : s.progress);
+  float t = gfx::clamp01(s.progress);
   if (eased) t = breath::easeInOut(t);
 
   // Corner crop marks sit outside the square.

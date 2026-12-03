@@ -28,7 +28,6 @@ struct Sky {
   gfx::Color at(float y) const { return gfx::mix(top, bottom, uint8_t(y * 255.0f / HORIZON)); }
 };
 
-float lerp(float a, float b, float t) { return a + (b - a) * t; }
 
 // Dotted trail along a -> b up to fraction t, shifted toward the slope edge.
 // side is -1 for the left slope, +1 for the right.
@@ -48,21 +47,21 @@ void trail(gfx::Canvas& c, const Sky& sky, gfx::Color col, const float* a, const
 
 void draw(gfx::Canvas& c, const breath::BreathState& s, const Palette& p, uint32_t nowMs) {
   using breath::Phase;
-  float lvl = s.level < 0 ? 0 : (s.level > 1 ? 1 : s.level);
+  float lvl = gfx::clamp01(s.level);
   uint8_t warm = uint8_t(lvl * 255.0f);
   Sky sky{gfx::mix(p.bg, p.bg2, uint8_t(warm / 2)),
           gfx::mix(p.bg, p.bg2, uint8_t(128 + warm / 2))};
   c.vGradient(0, 0, gfx::W, HORIZON, sky.top, sky.bottom);
 
   // Sun position by phase (not level: Out runs 1 -> 0 but the sun travels right).
-  float t = s.progress < 0 ? 0 : (s.progress > 1 ? 1 : s.progress);
+  float t = gfx::clamp01(s.progress);
   float e = breath::easeInOut(t);
   float sx = P1[0], sy = P1[1];
   float halo = 0;
   if (s.phase == Phase::In) {
-    sx = lerp(P0[0], P1[0], e); sy = lerp(P0[1], P1[1], e);
+    sx = gfx::lerp(P0[0], P1[0], e); sy = gfx::lerp(P0[1], P1[1], e);
   } else if (s.phase == Phase::Out) {
-    sx = lerp(P1[0], P2[0], e); sy = lerp(P1[1], P2[1], e);
+    sx = gfx::lerp(P1[0], P2[0], e); sy = gfx::lerp(P1[1], P2[1], e);
   } else if (s.phase == Phase::HoldIn) {
     halo = 2.5f * (0.5f + 0.5f * sinf(nowMs * 0.0025f));  // slow pulse, near-still
   } else {

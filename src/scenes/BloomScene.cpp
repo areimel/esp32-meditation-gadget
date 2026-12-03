@@ -86,7 +86,7 @@ void draw(gfx::Canvas& c, const breath::BreathState& s, const Palette& p, uint32
   const int16_t r = int16_t(16.0f * open * open + 0.5f);
   if (r > 1) {
     c.fillCircle(CX, CY, r, p.accent);
-    c.fillCircle(CX, CY, r / 2, gfx::mix(p.accent, 0xFFFF, 150));
+    c.fillCircle(CX, CY, r / 2, gfx::lighten(p.accent, 150));
   }
 }
 
@@ -98,7 +98,7 @@ void drawIcon(gfx::Canvas& c, int16_t cx, int16_t cy, const Palette& p) {
     c.fillCircle(x, y, 6, i % 2 ? p.primary : p.secondary);
   }
   c.fillCircle(cx, cy, 6, p.accent);
-  c.fillCircle(cx, cy, 3, gfx::mix(p.accent, 0xFFFF, 150));
+  c.fillCircle(cx, cy, 3, gfx::lighten(p.accent, 150));
 }
 
 }  // namespace
