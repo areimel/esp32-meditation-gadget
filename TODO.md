@@ -54,6 +54,8 @@ expected ESP32, and close serial monitors. Port names are examples.
   board schematic before any test. The IRQ line (21) is listed but not read by
   the driver.
 - [ ] Controller at I2C address 0x15 answers, and touch reads return points.
+- [ ] Auto-standby is disabled at boot (reg 0xFE = 0xFF): the first touch after
+  several idle seconds still registers.
 - [ ] Orientation: the driver uses identity calibration, so check that touch
   matches the display with no swap or invert.
 - [ ] Backlight on GPIO 27 responds to brightness.
