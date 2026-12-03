@@ -1,8 +1,8 @@
-"""gestures: button timing for single / double / long press detection."""
+"""gestures: touch timing for tap, double tap and long press detection."""
 from config.core import ConfigError, fields, integer
 
 KEY, REQUIRED = "gestures", False
-DEFAULT = {"debounce_ms": 25, "double_click_ms": 250, "long_press_ms": 650}
+DEFAULT = {"debounce_ms": 20, "double_click_ms": 250, "long_press_ms": 600}
 
 
 def validate(value, ctx):

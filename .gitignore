@@ -33,7 +33,7 @@ web/.astro/
 web/dist/
 web/public/firmware/
 
-# Local secrets and overrides (never commit)
+# Local overrides (never commit)
 secrets.yaml
 platformio_override.ini
 

@@ -6,7 +6,7 @@ from pathlib import Path
 import yaml
 
 from support import make_ctx, default_config
-from config.core import ConfigError, UniqueKeyLoader, cstr, fields, integer, load_secrets, write_if_changed
+from config.core import ConfigError, UniqueKeyLoader, cstr, fields, integer, write_if_changed
 from generate_config import generate, render
 
 
@@ -21,8 +21,8 @@ class CoreTests(unittest.TestCase):
 
     def test_fields_reports_unknown_with_path(self):
         with self.assertRaises(ConfigError) as caught:
-            fields({"nmae": "x"}, ["name"], "ble", optional=())
-        self.assertIn("ble.nmae", str(caught.exception))
+            fields({"nmae": "x"}, ["name"], "project", optional=())
+        self.assertIn("project.nmae", str(caught.exception))
 
     def test_integer_bounds(self):
         self.assertEqual(integer(5, 5, 100, "x"), 5)
@@ -45,54 +45,17 @@ class CoreTests(unittest.TestCase):
 
     def test_unknown_top_level_key(self):
         data = default_config()
-        data["bluetoth"] = {}
+        data["sessoin"] = {}
         with self.assertRaises(ConfigError) as caught:
             render(data, make_ctx())
-        self.assertIn("bluetoth", str(caught.exception))
+        self.assertIn("sessoin", str(caught.exception))
 
     def test_missing_required_section(self):
         data = default_config()
-        del data["ble"]
+        del data["project"]
         with self.assertRaises(ConfigError) as caught:
             render(data, make_ctx())
-        self.assertIn("ble", str(caught.exception))
-
-    def test_secrets_rejects_unknown_keys(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "secrets.yaml"
-            path.write_text("ota_password: x\nother: y\n", encoding="utf-8")
-            with self.assertRaises(ConfigError):
-                load_secrets(path)
-            path.write_text("ota_password: x\nwifi_ssid: s\nwifi_password: p\n", encoding="utf-8")
-            self.assertEqual(load_secrets(path)["wifi_ssid"], "s")
-            self.assertEqual(load_secrets(Path(tmp) / "missing.yaml"), {})
-
-    def test_malformed_yaml_names_file(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "secrets.yaml"
-            path.write_text("ota_password: [unclosed\n", encoding="utf-8")
-            with self.assertRaises(ConfigError) as caught:
-                load_secrets(path)
-            self.assertIn("secrets.yaml", str(caught.exception))
-            self.assertIn("malformed YAML", str(caught.exception))
-
-    def test_malformed_secrets_error_never_echoes_the_secret(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "secrets.yaml"
-            for text in ('wifi_ssid: home\nota_password: "topsecretpw\n',
-                         "ota_password: topsecretpw: more\n",
-                         "ota_password: topsecretpw\n\tbad: indent\n"):
-                with self.subTest(text=text):
-                    path.write_text(text, encoding="utf-8")
-                    with self.assertRaises(ConfigError) as caught:
-                        load_secrets(path)
-                    message = str(caught.exception)
-                    self.assertNotIn("topsecretpw", message)
-                    self.assertIn("secrets.yaml", message)
-                    self.assertRegex(message, r"malformed YAML at line \d+, column \d+")
-                    # The PyYAML exception (whose text quotes the source) is not chained either.
-                    self.assertIsNone(caught.exception.__cause__)
-                    self.assertTrue(caught.exception.__suppress_context__)
+        self.assertIn("project", str(caught.exception))
 
     def test_generate_error_names_file_once(self):
         with tempfile.TemporaryDirectory() as tmp:

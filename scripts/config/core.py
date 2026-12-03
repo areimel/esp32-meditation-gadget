@@ -12,8 +12,6 @@ except ImportError as exc:
         "using the Python environment that runs PlatformIO."
     ) from exc
 
-SECRET_KEYS = ("ota_password", "wifi_ssid", "wifi_password")
-
 
 class ConfigError(ValueError):
     """A configuration problem, reported with the path of the offending key."""
@@ -27,7 +25,6 @@ class ConfigError(ValueError):
 class Context:
     board_id: str
     board: dict
-    secrets: dict = field(default_factory=dict)
     warnings: list = field(default_factory=list)
     features: dict = field(default_factory=dict)  # final FEATURE_* flags, set by render
 
@@ -51,23 +48,13 @@ def _mapping(loader, node, deep=False):
 UniqueKeyLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _mapping)
 
 
-def _redacted(exc):
-    """Position and problem only: PyYAML's full message quotes the offending source line."""
-    mark = getattr(exc, "problem_mark", None)
-    where = f" at line {mark.line + 1}, column {mark.column + 1}" if mark else ""
-    problem = getattr(exc, "problem", None)
-    return f"malformed YAML{where}" + (f": {problem}" if problem else "")
-
-
-def load_yaml(path, redact=False):
-    """Parse a YAML file. With redact, errors never quote file contents (used for secrets.yaml)."""
+def load_yaml(path):
+    """Parse a YAML file."""
     try:
         return yaml.load(Path(path).read_text(encoding="utf-8"), Loader=UniqueKeyLoader)
     except UnicodeDecodeError as exc:
         raise ConfigError(str(path), f"not valid UTF-8 text ({exc.reason} at byte {exc.start})") from exc
     except yaml.YAMLError as exc:
-        if redact:
-            raise ConfigError(str(path), _redacted(exc)) from None
         raise ConfigError(str(path), f"malformed YAML: {exc}") from exc
 
 
@@ -112,19 +99,6 @@ def write_if_changed(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
     return True
-
-
-def load_secrets(path):
-    """Read the optional gitignored secrets file; unknown keys are an error."""
-    path = Path(path)
-    if not path.exists():
-        return {}
-    secrets = load_yaml(path, redact=True) or {}
-    fields(secrets, [], "secrets.yaml", SECRET_KEYS)
-    for key, value in secrets.items():
-        if not isinstance(value, str):
-            raise ConfigError(f"secrets.yaml.{key}", "must be a string")
-    return secrets
 
 
 def _load_module(path, name):

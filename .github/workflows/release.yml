@@ -51,7 +51,6 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           node: 'true'
-      # No secrets.yaml exists here, so every release build ships with OTA off.
       - name: Build every board
         run: |
           for env in $(python scripts/list_envs.py | python -c "import json,sys;print(' '.join(json.load(sys.stdin)))"); do

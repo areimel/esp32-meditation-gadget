@@ -13,9 +13,8 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from config.boards import firmware_version, load_boards  # noqa: E402
-from config.core import ConfigError, Context, load_secrets, load_yaml  # noqa: E402
-from config.sections.buttons import button_count  # noqa: E402
+from config.boards import button_count, firmware_version, load_boards, validate_board  # noqa: E402
+from config.core import ConfigError, Context, load_yaml  # noqa: E402
 from firmware_images import (  # noqa: E402
     BOOT_APP0_SIZE, PARTITIONS_OFFSET, bootloader_offset, check_parts, flash_layout,
     image_parser, parse_partitions, validate_image,
@@ -24,7 +23,6 @@ from generate_config import render  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_VERSION = 2
-IMPROV_WAIT_SECONDS = 15
 
 
 def sha256(data):
@@ -41,7 +39,7 @@ def pio_env_options(project):
 
 
 def default_envs(options, boards):
-    """Envs whose board id equals the env name (so aliases like sticks3-macro are skipped)."""
+    """Envs whose board id equals the env name (so aliases are skipped)."""
     return [env for env, opts in options.items()
             if env in boards and opts.get("custom_board", env) == env]
 
@@ -53,40 +51,22 @@ def resolve_boot_app0(core):
     raise ValueError("boot_app0.bin not found in the PlatformIO Arduino framework package")
 
 
-def secret_reasons(secrets, features):
-    """Why this build's firmware.bin holds plaintext secrets (key names only, never values)."""
-    reasons = []
-    keys = sorted(k for k, v in secrets.items() if v)
-    if keys:
-        reasons.append(f"secrets.yaml sets {', '.join(keys)}")
-    if features.get("FEATURE_OTA"):
-        reasons.append("OTA is compiled in (its password is in the image)")
-    return reasons
-
-
-def board_build(project, env, opts, boards, version, core, allow_secrets=False):
+def board_build(project, env, opts, boards, version, core):
     """Validate one env's build; returns (board record, config, config bytes, {file: bytes})."""
     board_id = opts.get("custom_board", env)
     if board_id not in boards:
         raise ValueError(f"{env}: unknown board {board_id!r}")
     board = boards[board_id]
+    validate_board(board_id, board)
     chip = board["chip"]
     config_path = project / opts.get("custom_config", "config.yaml")
     config_bytes = config_path.read_bytes()
     config = load_yaml(config_path)
-    ctx = Context(board_id, board, load_secrets(project / "secrets.yaml"))
+    ctx = Context(board_id, board)
     try:
         expected, features = render(config, ctx, config_path.parent)
     except ConfigError as exc:
         raise ValueError(f"{env}: invalid config: {exc}") from exc
-    reasons = secret_reasons(ctx.secrets, features)
-    if reasons and not allow_secrets:
-        raise ValueError(f"{env}: refusing to package a firmware image that embeds secrets "
-                         f"({'; '.join(reasons)}). Move secrets.yaml aside and rebuild without secrets.yaml, "
-                         "or pass --allow-secrets for a deliberate local package that is never published")
-    if reasons:
-        print(f"WARNING: {env}: packaging WITH SECRETS ({'; '.join(reasons)}). firmware.bin holds them in "
-              "plaintext: do not publish, commit or share this output.", file=sys.stderr)
     build = project / ".pio/build" / env
     header = build / "generated/generated_config.h"
     if not header.is_file() or header.read_text(encoding="utf-8") != expected:
@@ -107,11 +87,9 @@ def board_build(project, env, opts, boards, version, core, allow_secrets=False):
     parser = image_parser(core, chip)
     for name in ("bootloader.bin", "firmware.bin"):
         validate_image(blobs[name], f"{env}/{name}", parser, chip)
-    wifi = bool(features.get("FEATURE_WIFI"))
     project_name = config["project"]["name"]
     manifest = {"name": f"{project_name} · {board['label']}", "version": version,
                 "new_install_prompt_erase": True,
-                "new_install_improv_wait_time": IMPROV_WAIT_SECONDS if wifi else 0,
                 "builds": [{"chipFamily": chip,
                             "parts": [{"path": n, "offset": offsets[n]} for n in offsets]}]}
     record = {"id": board_id, "label": board["label"], "chip": chip,
@@ -177,7 +155,7 @@ def publish(stage, output, names):
 
 
 def package(project, output, version=None, commit=None, envs=None, platformio_dir=None,
-            env_options=None, allow_secrets=False):
+            env_options=None):
     project, output = Path(project), Path(output)
     boards = load_boards(project / "boards/boards.yaml")
     options = env_options if env_options is not None else pio_env_options(project)
@@ -197,7 +175,7 @@ def package(project, output, version=None, commit=None, envs=None, platformio_di
     if len(set(envs)) != len(envs) or duplicates:
         raise ValueError(f"Duplicate board in one run: envs {envs}, board ids {duplicates or sorted(set(envs))}")
     core = Path(platformio_dir or os.environ.get("PLATFORMIO_CORE_DIR", Path.home() / ".platformio"))
-    results = [board_build(project, env, options.get(env, {}), boards, version, core, allow_secrets)
+    results = [board_build(project, env, options.get(env, {}), boards, version, core)
                for env in envs]
     config, config_bytes = results[0][1], results[0][2]
     if any(sha256(r[2]) != sha256(config_bytes) for r in results):
@@ -232,12 +210,9 @@ def main():
     parser.add_argument("--version")
     parser.add_argument("--commit")
     parser.add_argument("--env", action="append", dest="envs")
-    parser.add_argument("--allow-secrets", action="store_true",
-                        help="package even though secrets.yaml or OTA put secrets in the image (local use only)")
     args = parser.parse_args()
     try:
-        index = package(args.project, args.output, args.version, args.commit, args.envs,
-                        allow_secrets=args.allow_secrets)
+        index = package(args.project, args.output, args.version, args.commit, args.envs)
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:
         parser.exit(1, f"Packaging error: {exc}\n")
     for board in index["boards"]:

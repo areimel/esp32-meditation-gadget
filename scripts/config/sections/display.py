@@ -1,14 +1,14 @@
-"""display: on-board screen brightness; the feature needs board support too."""
+"""display: screen brightness (1-255); the feature needs board support too."""
 from config.core import boolean, fields, integer
 
 KEY, REQUIRED = "display", False
-DEFAULT = {"enabled": False, "brightness": 64}
+DEFAULT = {"enabled": True, "brightness": 200}
 
 
 def validate(value, ctx):
     value = fields(value, [], KEY, ["enabled", "brightness"])
-    return {"enabled": boolean(value.get("enabled", False), "display.enabled"),
-            "brightness": integer(value.get("brightness", 64), 1, 255, "display.brightness")}
+    return {"enabled": boolean(value.get("enabled", True), "display.enabled"),
+            "brightness": integer(value.get("brightness", 200), 1, 255, "display.brightness")}
 
 
 def features(cfg, ctx):
