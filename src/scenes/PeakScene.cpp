@@ -7,8 +7,11 @@ namespace {
 constexpr int16_t HORIZON = 215;
 constexpr int16_t APEX_X = 120, APEX_Y = 60;
 constexpr float SUN_R = 12.0f;
-// Sun path: foot of the left slope, above the summit, foot of the right slope.
-constexpr float P0[2] = {24, 160}, P1[2] = {120, 34}, P2[2] = {216, 160};
+// Sun path runs parallel to the slopes, SUN_R + 4 px above the edge (unit normal
+// of the left slope is (-0.742, -0.670)); it meets the summit rest point at (120, 36).
+constexpr float P0[2] = {13, 154}, P1[2] = {120, 36}, P2[2] = {227, 154};
+constexpr float NORM[2] = {0.742f, 0.670f};  // |x|, y of the outward normal
+constexpr float TRAIL_GAP = 9.0f;            // trail hugs the edge, closer than the sun
 
 constexpr Palette PALETTES[PALETTE_COUNT] = {
     {"Dawn", gfx::hex(0xE9C9D2), gfx::hex(0xFFC27A), gfx::hex(0x5B3A5E), gfx::hex(0xC48FA6),
@@ -27,16 +30,19 @@ struct Sky {
 
 float lerp(float a, float b, float t) { return a + (b - a) * t; }
 
-// Dotted trail along a -> b, stopping at fraction t of the way.
-void trail(gfx::Canvas& c, const Sky& sky, gfx::Color col, const float* a, const float* b, float t) {
+// Dotted trail along a -> b up to fraction t, shifted toward the slope edge.
+// side is -1 for the left slope, +1 for the right.
+void trail(gfx::Canvas& c, const Sky& sky, gfx::Color col, const float* a, const float* b, float t,
+           float side) {
   float dx = b[0] - a[0], dy = b[1] - a[1];
   float len = sqrtf(dx * dx + dy * dy);
-  int n = int(len * t / 13.0f);
+  float sx = -side * NORM[0] * TRAIL_GAP, sy = NORM[1] * TRAIL_GAP;
+  int n = int(len * t / 12.0f);
   for (int i = 1; i <= n; i++) {
-    float f = (i * 13.0f) / len;
-    float x = a[0] + dx * f, y = a[1] + dy * f;
-    if (!c.visible(int16_t(y) - 2, 4)) continue;
-    c.fillCircle(int16_t(x + 0.5f), int16_t(y + 0.5f), 1, gfx::mix(sky.at(y), col, 150));
+    float f = (i * 12.0f) / len;
+    float x = a[0] + dx * f + sx, y = a[1] + dy * f + sy;
+    if (!c.visible(int16_t(y) - 3, 6)) continue;
+    c.fillCircle(int16_t(x + 0.5f), int16_t(y + 0.5f), 2, gfx::mix(sky.at(y), col, 215));
   }
 }
 
@@ -63,23 +69,6 @@ void draw(gfx::Canvas& c, const breath::BreathState& s, const Palette& p, uint32
     sx = P0[0]; sy = P0[1];  // HoldOut (unused by this pattern): rest at the foot
   }
 
-  // Trail of the path already travelled this cycle.
-  if (s.phase != Phase::HoldOut) {
-    float full = s.phase == Phase::In ? e : 1.0f;
-    trail(c, sky, p.ink, P0, P1, full);
-    if (s.phase == Phase::Out) trail(c, sky, p.ink, P1, P2, e);
-  }
-
-  // Sun with soft halo, brighter as the lungs fill.
-  if (c.visible(int16_t(sy - 30), 60)) {
-    gfx::Color bg = sky.at(sy);
-    gfx::Color core = gfx::mix(p.secondary, p.ink, uint8_t(120 + 135 * lvl));
-    int16_t ix = int16_t(sx + 0.5f), iy = int16_t(sy + 0.5f);
-    c.fillCircle(ix, iy, int16_t(SUN_R + 14 + halo), gfx::mix(bg, p.ink, uint8_t(18 + 18 * lvl)));
-    c.fillCircle(ix, iy, int16_t(SUN_R + 7 + halo), gfx::mix(bg, p.ink, uint8_t(45 + 40 * lvl)));
-    c.fillCircle(ix, iy, int16_t(SUN_R), core);
-  }
-
   // Back range, then the main mountain with a lit tip.
   if (c.visible(105, HORIZON - 105)) {
     c.fillTriangle(-50, HORIZON, 40, 128, 130, HORIZON, p.secondary);
@@ -90,6 +79,24 @@ void draw(gfx::Canvas& c, const breath::BreathState& s, const Palette& p, uint32
     // Slopes are 140 wide per 155 tall: at 28 below the apex each side is 25 out.
     c.fillTriangle(APEX_X, APEX_Y, APEX_X - 25, APEX_Y + 28, APEX_X + 25, APEX_Y + 28,
                    gfx::mix(p.primary, p.ink, 215));
+  }
+
+  // Trail and sun go last so the mountains never hide them.
+  if (s.phase != Phase::HoldOut) {
+    float full = s.phase == Phase::In ? e : 1.0f;
+    trail(c, sky, p.ink, P0, P1, full, -1.0f);
+    if (s.phase == Phase::Out) trail(c, sky, p.ink, P1, P2, e, 1.0f);
+  }
+  // Always readable: level only warms the core and widens the halo.
+  if (c.visible(int16_t(sy - 30), 60)) {
+    gfx::Color bg = sky.at(sy);
+    // A sun is gold whatever the palette: deep gold low, pale gold at the summit.
+    gfx::Color core = gfx::mix(gfx::hex(0xF7B541), gfx::hex(0xFFF1C9), uint8_t(255 * lvl));
+    int16_t ix = int16_t(sx + 0.5f), iy = int16_t(sy + 0.5f);
+    c.fillCircle(ix, iy, int16_t(SUN_R + 8 + 6 * lvl + halo), gfx::mix(bg, p.ink, 50));
+    c.fillCircle(ix, iy, int16_t(SUN_R + 4 + 3 * lvl + halo), gfx::mix(bg, p.ink, 100));
+    c.fillCircle(ix, iy, int16_t(SUN_R + 2), gfx::mix(core, p.accent, 90));
+    c.fillCircle(ix, iy, int16_t(SUN_R), core);
   }
 
   // Flat ground band, darkened so the overlay text keeps its contrast.
