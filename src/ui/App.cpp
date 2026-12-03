@@ -48,7 +48,7 @@ void App::showSetup(uint8_t exercise) {
 void App::showPlayer() { go(player_); }
 
 void App::showDone() {
-  done_.setElapsed(player_.elapsedMs());
+  done_.setResult(player_.elapsedMs(), player_.completed());
   go(done_);
 }
 

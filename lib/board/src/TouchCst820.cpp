@@ -22,6 +22,12 @@ void touchBegin() {
   digitalWrite(BOARD_TOUCH_RST, HIGH);
   delay(50);  // controller needs time to boot after reset
   Wire.begin(BOARD_TOUCH_SDA, BOARD_TOUCH_SCL, 400000);
+  // Disable auto-standby (reg 0xFE = 0xFF): otherwise the chip may NAK reads after
+  // a few idle seconds and drop the first touch. Unverified on hardware.
+  Wire.beginTransmission(kAddr);
+  Wire.write(0xFE);
+  Wire.write(0xFF);
+  Wire.endTransmission();
 }
 
 bool touchRead(Point& p) {

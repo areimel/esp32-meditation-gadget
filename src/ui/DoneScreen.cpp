@@ -24,11 +24,13 @@ void DoneScreen::draw(gfx::Canvas& c, uint32_t) {
   draw::background(c);
   c.fillCircle(gfx::W / 2, 72, 44, theme::PANEL);
   s.drawIcon(c, gfx::W / 2, 72, p);
-  c.text("Session complete", gfx::W / 2, 128, gfx::Font::Title, theme::INK, gfx::Align::Center);
-  uint32_t mins = (elapsedMs_ + 30000u) / 60000u;
-  if (mins < 1) mins = 1;
+  c.text(completed_ ? "Session complete" : "Session ended", gfx::W / 2, 128, gfx::Font::Title,
+         theme::INK, gfx::Align::Center);
+  // Under a minute reads in seconds, so a quick early end is not rounded up to "1 minute".
+  const bool secs = elapsedMs_ < 60000u;
+  const unsigned n = secs ? unsigned(elapsedMs_ / 1000u) : unsigned((elapsedMs_ + 30000u) / 60000u);
   char line[64];
-  snprintf(line, sizeof line, "%u %s of %s", unsigned(mins), mins == 1 ? "minute" : "minutes",
+  snprintf(line, sizeof line, "%u %s%s of %s", n, secs ? "second" : "minute", n == 1 ? "" : "s",
            s.exercise);
   c.text(line, gfx::W / 2, 172, gfx::Font::Small, theme::MUTED, gfx::Align::Center);
   draw::button(c, AGAIN, "Again", p.accent);
